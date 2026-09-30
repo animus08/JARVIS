@@ -137,6 +137,14 @@ async def handle_command(text: str):
             elif orig_intent == "web_search" and merged.get("query") is None:
                 merged["query"] = text.strip()
                 merged["response_text"] = f"Searching for {text.strip()}!"
+            elif orig_intent in ("send_email", "compose_email", "email"):
+                if not merged.get("action") or merged.get("action") in ("null", "none"):
+                    merged["action"] = text.strip()
+                    merged["response_text"] = f"Drafting email to {text.strip()}."
+                else:
+                    merged["query"] = text.strip()
+                    merged["response_text"] = "Updating email content."
+                merged["raw_text"] = text.strip()
             elif orig_intent in ["general", "calculate", "define", "translate", "reminder", "timer", "note"]:
                 prompt = text.strip()
                 if orig_context and str(orig_context).strip().lower() not in ["none", "null"]:
@@ -177,8 +185,11 @@ async def handle_command(text: str):
             # Route the merged result
             route_result = await router.route(merged)
 
+            # For email actions, speak the actual drafting status and send instructions
+            if merged.get("intent") in ("send_email", "compose_email", "email") and route_result.get("message"):
+                merged["response_text"] = route_result["message"]
             # If action failed, inform the user truthfully instead of pre-generated success phrase
-            if not route_result.get("success") and route_result.get("message"):
+            elif not route_result.get("success") and route_result.get("message"):
                 merged["response_text"] = route_result["message"]
 
             await manager.broadcast({
@@ -319,6 +330,56 @@ async def handle_command(text: str):
             if voice:
                 voice.speak(result.get("message", "Opening screenshots folder"))
         return
+
+    # ── Fast Send Gate for Gmail Compose ──
+    send_phrases = (
+        "send the email you just created", "send the email you created", "send the email", 
+        "send this email", "send the draft", "send draft", "send message", "send it right now", 
+        "send it now", "confirm send", "shoot it", "dispatch the email"
+    )
+    if (lower_text in ("send", "send it", "send now", "yes send it", "please send it") or 
+        any(sp in lower_text for sp in send_phrases)) and not re.search(r'\bsend\s+(?:an\s+)?email\s+to\b', lower_text):
+        if pc:
+            res = pc.send_active_gmail()
+            msg = res.get("message", "Email sent!")
+            brain_result = {
+                "intent": "send_email", "target": "laptop", "action": "send",
+                "app_name": "chrome", "query": None, "response_text": msg,
+                "needs_followup": False, "followup_question": None
+            }
+            if memory:
+                memory.save_conversation("user", text, "send_email")
+                memory.save_conversation("jarvis", msg, "send_email")
+            await manager.broadcast({
+                "type": "command_result", "brain": brain_result,
+                "action": res, "data": brain_result,
+                "timestamp": datetime.now().isoformat()
+            })
+            if voice and msg:
+                voice.speak(msg)
+            return
+
+    # ── Fast Email Draft Update Gate ──
+    if re.search(r'^(?:(?:please\s+)?(?:change|update|make|set)\s+(?:the\s+)?(?:body|content|email|message)|(?:the\s+)?(?:body|content|email|message)\s+should\s+(?:contain|be|say))', lower_text):
+        if router and "send_email" in router.skill_manager.intent_map:
+            email_res = await router.skill_manager.execute_intent("send_email", {"intent": "send_email", "query": text}, {"raw_text": text})
+            msg = email_res.get("message", "Updated email draft on your screen.")
+            brain_result = {
+                "intent": "send_email", "target": "laptop", "action": "update_draft",
+                "app_name": "chrome", "query": text, "response_text": msg,
+                "needs_followup": False, "followup_question": None
+            }
+            if memory:
+                memory.save_conversation("user", text, "send_email")
+                memory.save_conversation("jarvis", msg, "send_email")
+            await manager.broadcast({
+                "type": "command_result", "brain": brain_result,
+                "action": email_res, "data": brain_result,
+                "timestamp": datetime.now().isoformat()
+            })
+            if voice and msg:
+                voice.speak(msg)
+            return
 
     # ── Handle special reminder/notes commands directly ──
     reminder_show_phrases = [
@@ -632,6 +693,7 @@ async def handle_command(text: str):
 
     # ── Normal flow: Brain → Router → UI ──
     brain_result = await brain.process(text, memory_context)
+    brain_result["raw_text"] = text
 
     # ── Follow-up check: if brain says info is missing, ask and wait ──
     if brain_result.get("needs_followup") is True:
@@ -676,8 +738,12 @@ async def handle_command(text: str):
     # Route action
     route_result = await router.route(brain_result)
 
+    # For email actions, speak the actual drafting status and send instructions
+    if brain_result.get("intent") in ("send_email", "compose_email", "email") and route_result.get("message"):
+        brain_result["response_text"] = route_result["message"]
+
     # For calculate, set response_text to the final answer so it is spoken and saved to memory
-    if brain_result.get("intent") == "calculate" and route_result.get("message"):
+    elif brain_result.get("intent") == "calculate" and route_result.get("message"):
         brain_result["response_text"] = route_result["message"]
 
     # If action failed, report truth to user instead of pre-generated success phrase
@@ -801,7 +867,7 @@ async def lifespan(app: FastAPI):
     if not router:
         router = CommandRouter(phone_controller=phone, pc_controller=pc, ws_manager=manager)
     if not voice:
-        voice = VoiceEngine(on_command_callback=handle_command, ws_manager=manager)
+        voice = VoiceEngine(on_command_callback=handle_command, ws_manager=manager, memory=memory)
         voice.start()
     if not gesture:
         gesture = GestureEngine(ws_manager=manager)

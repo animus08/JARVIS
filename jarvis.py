@@ -139,14 +139,14 @@ async def main():
     else:
         print("   [!!] UIA Controller disabled (uiautomation not installed or not on Windows)")
 
-    # g. VoiceEngine (uses brain + router)
-    voice = VoiceEngine(on_command_callback=handle_command, ws_manager=ws_manager)
+    # i. MemoryEngine (SQLite persistent memory)
+    memory = MemoryEngine(db_path="jarvis_memory.db")
+
+    # g. VoiceEngine (uses brain + router + memory)
+    voice = VoiceEngine(on_command_callback=handle_command, ws_manager=ws_manager, memory=memory)
 
     # h. GestureEngine (uses ws_manager)
     gesture = GestureEngine(ws_manager=ws_manager)
-
-    # i. MemoryEngine (SQLite persistent memory)
-    memory = MemoryEngine(db_path="jarvis_memory.db")
 
     # j. ReminderEngine (reminders, timers, notes — shares jarvis_memory.db)
     reminder_engine = ReminderEngine(

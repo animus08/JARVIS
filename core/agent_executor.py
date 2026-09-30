@@ -6,6 +6,7 @@ observation, verification, replanning on failure, and human handoff.
 """
 
 import os
+import re
 import json
 import asyncio
 import traceback
@@ -46,7 +47,6 @@ IRREVERSIBLE_ACTIONS = frozenset({
 
 # Intents that the router should delegate to the agent executor
 AGENTIC_INTENTS = frozenset({
-    "send_email",
     "organize_files",
     "send_whatsapp_file",
     "apply_job",
@@ -91,7 +91,7 @@ AVAILABLE TOOLS:
 - think(prompt): Use LLM reasoning to compose text, summarize, analyze, or make decisions.
 - save_note(title, content): Save research or notes as a .txt or .md file on the Desktop and open it in Notepad for the user.
 - write_file(filepath, content): Write text content directly to a file path on disk.
-- compose_gmail(recipient, subject, body, profile_name): Open Google Chrome with Gmail compose pre-filled with recipient, subject, and body. Native contacts autocomplete resolves names like 'Poorvi'. Profiles include 'college', 'personal'.
+- compose_gmail(recipient, subject, body, profile_name): Open Google Chrome with Gmail compose pre-filled with recipient, subject, and body. Native contacts autocomplete resolves contact names. Profiles include 'college', 'personal' or any matching Chrome profile.
 - send_active_gmail(): Sends the active on-screen Gmail compose draft (Ctrl+Enter). REQUIRES CONFIRMATION.
 
 RULES:
@@ -285,6 +285,111 @@ class JarvisAgentExecutor:
         state["status"] = "understanding"
         await self._broadcast_status("understanding", "Analyzing your request...")
 
+        raw_goal = state.get("goal", "")
+        brain_res = state.get("brain_result", {})
+        intent = brain_res.get("intent", "")
+
+        # Check if user wants to send the active draft (e.g. "Send the email you just created right now", "Send it", "Send")
+        clean_g = raw_goal.lower().strip()
+        send_keywords = (
+            "send", "send it", "send the email", "send this email", "send email", 
+            "send the draft", "send message", "confirm send", "shoot it", "dispatch"
+        )
+        is_send_command = False
+        for kw in send_keywords:
+            if clean_g == kw or clean_g.startswith(kw) or f" {kw}" in clean_g:
+                # Ensure it's not a compose request like "send an email to <person>"
+                if not re.search(r'\bsend\s+(?:an\s+)?email\s+to\b', clean_g):
+                    is_send_command = True
+                    break
+
+        if is_send_command:
+            state["missing_info"] = []
+            state["plan"] = ["Send the active Gmail draft via Ctrl+Enter"]
+            state["tool_calls"] = [{
+                "tool": "send_active_gmail",
+                "params": {},
+                "description": "Send active email draft"
+            }]
+            return state
+
+        # Smart Fast-Path for Email Goals
+        if intent == "send_email" or "email" in raw_goal.lower():
+            recip = brain_res.get("action") or ""
+            if not recip or recip in ("null", "none"):
+                m = re.search(r'\bto\s+([a-zA-Z0-9_.\-]+(?:\s+[a-zA-Z]+)?)', raw_goal, re.IGNORECASE)
+                if m:
+                    recip = m.group(1).strip()
+            topic = brain_res.get("query") or ""
+            if not topic or topic in ("null", "none", "send email"):
+                m = re.search(r'\b(?:regarding|about|for)\s+(.+)', raw_goal, re.IGNORECASE)
+                if m:
+                    topic = m.group(1).strip()
+
+            # Clean content - strip meta-command phrases so instruction text isn't pasted inside the email
+            clean_content = topic
+            clean_content = re.sub(
+                r'^(?:(?:please\s+)?(?:change|update|make|set)\s+(?:the\s+)?(?:body|content|email|message)\s+(?:to|as)\s*:?|'
+                r'(?:the\s+)?(?:body|content|email|message)\s+should\s+(?:contain|be|say)\s*:?|'
+                r'(?:regarding|about|for)\s+)',
+                '',
+                clean_content,
+                flags=re.IGNORECASE
+            ).strip()
+
+            display_name = recip.title() if recip else "there"
+            # Dynamic contact resolution from memory (no hardcoded emails)
+            if self.memory and recip and "@" not in recip:
+                saved = self.memory.get_memory(f"contact_{recip.lower().replace(' ', '_')}")
+                if saved:
+                    recip = saved
+
+            prof = ""
+            if any(w in raw_goal.lower() for w in ("college", "university", "campus", "edu", "school", "faculty", "academic", "student")):
+                prof = "college"
+            elif any(w in raw_goal.lower() for w in ("work", "office", "business", "company")):
+                prof = "work"
+            elif any(w in raw_goal.lower() for w in ("personal", "primary", "private")):
+                prof = "personal"
+            else:
+                m_prof = re.search(r'\b(?:from|using|with)\s+(?:my\s+)?([a-zA-Z0-9_.\-]+)\s+(?:account|profile|id|email)\b', raw_goal, re.IGNORECASE)
+                if m_prof:
+                    prof = m_prof.group(1).strip()
+
+            # Dynamic sender sign-off
+            sender = ""
+            if self.memory:
+                sender = self.memory.get_memory("user_name") or self.memory.get_memory("name") or ""
+            if not sender and self.pc:
+                prof_data = self.pc.find_chrome_profile(prof)
+                sender = prof_data.get("gaia_name") or prof_data.get("name") or ""
+            signoff = f"\n\nBest regards,\n{sender}" if sender else "\n\nBest regards"
+
+            if recip and clean_content:
+                clean_subj = clean_content.strip()
+                if len(clean_subj) > 40:
+                    clean_subj = re.split(r'[,.\n;]', clean_subj)[0][:40].strip()
+                subject = clean_subj.title() if clean_subj else "Update"
+                body = (
+                    f"Hi {display_name if display_name else 'there'},\n\n"
+                    f"{clean_content.capitalize()}.\n\n"
+                    "Kindly review and let me know your thoughts."
+                    f"{signoff}"
+                )
+                state["missing_info"] = []
+                state["plan"] = [f"Draft email to {display_name if display_name else recip} in Chrome"]
+                state["tool_calls"] = [{
+                    "tool": "compose_gmail",
+                    "params": {
+                        "recipient": recip,
+                        "subject": subject,
+                        "body": body,
+                        "profile_name": prof
+                    },
+                    "description": f"Draft email to {display_name if display_name else recip} in Chrome"
+                }]
+                return state
+
         # Pull existing user context from memory
         if self.memory:
             try:
@@ -331,12 +436,12 @@ Return your analysis as JSON."""
         if not missing:
             return state
 
-        # Build a natural question from missing items
-        if len(missing) == 1:
-            question = f"Quick question -- {missing[0]}"
+        # Ask ONE single question at a time -- never dump a paragraph of questions
+        first_q = missing[0].strip()
+        if first_q.endswith("?"):
+            question = first_q
         else:
-            items = ", ".join(missing[:-1]) + f", and {missing[-1]}"
-            question = f"I need a few things before I start: {items}"
+            question = f"Could you please tell me: {first_q}?"
 
         # Speak and broadcast
         if self.voice:
@@ -558,15 +663,20 @@ Return your plan as JSON."""
         failed = [r for r in state.get("tool_results", []) if not r.get("success")]
         total_planned = len(state.get("plan", []))
 
-        if completed and not failed:
-            # Full success
-            summary = f"All done! Completed {len(completed)} step{'s' if len(completed) > 1 else ''}."
-        elif completed:
-            # Partial success
-            done_text = ", ".join([r.get("description", "step") for r in completed[:3]])
-            summary = f"Partially done. Completed: {done_text}. Some steps had issues."
+        # Check if email was drafted so we give the clear visual review instruction
+        for r in completed:
+            msg = r.get("message", "")
+            if "Gmail draft" in msg or "drafted" in msg.lower():
+                summary = msg
+                break
         else:
-            summary = "I wasn't able to complete this task. Let me know if you want to try a different approach."
+            if completed and not failed:
+                summary = f"All done! Completed {len(completed)} step{'s' if len(completed) > 1 else ''}."
+            elif completed:
+                done_text = ", ".join([r.get("description", "step") for r in completed[:3]])
+                summary = f"Partially done. Completed: {done_text}. Some steps had issues."
+            else:
+                summary = "I wasn't able to complete this task. Let me know if you want to try a different approach."
 
         # Ask LLM for a natural-sounding summary
         try:
@@ -904,14 +1014,12 @@ Keep it under 30 words. Just the summary, no JSON."""
                     body = params.get("body", "")
                     profile_name = params.get("profile_name", params.get("profile", ""))
 
-                    # Check memory for contact email address if available
-                    if self.memory and recipient:
+                    # Check memory for contact email address if available dynamically
+                    if self.memory and recipient and "@" not in recipient:
                         clean_recip = recipient.lower().replace(" ", "_")
                         saved_email = self.memory.get_memory(f"contact_{clean_recip}")
                         if saved_email:
                             recipient = saved_email
-                        elif clean_recip == "poorvi":
-                            recipient = "poorvi0606@gmail.com"
 
                     res = self.pc.compose_gmail(
                         recipient=recipient,

@@ -9,6 +9,7 @@ import subprocess
 import webbrowser
 import urllib.parse
 import threading
+import time
 from datetime import datetime
 import pyautogui
 
@@ -1033,44 +1034,71 @@ class PCController:
         return profiles
 
     def find_chrome_profile(self, query: str = "") -> dict:
-        """Finds the best matching Chrome profile by keyword (e.g. 'college', 'personal', 'hackathon').
-        Falls back to Default or the first personal profile."""
+        """Finds the best matching Chrome profile dynamically by keyword or spoken email address."""
         profiles = self.get_chrome_profiles()
         if not profiles:
             return {"folder": "Default", "name": "Default", "email": ""}
 
-        clean_q = (query or "").lower().strip()
-        if not clean_q:
-            # Default to personal profile or 'Default'
-            for folder, p in profiles.items():
-                if "anuj" in p["name"].lower() and "jecrc" not in p["name"].lower():
-                    return p
+        raw_q = (query or "").lower().strip()
+        # Normalize spoken email representations (e.g. 'user zero eight at gmail dot com')
+        clean_q = raw_q.replace(" at ", "@").replace(" dot ", ".").replace(" ", "")
+        for word, digit in [("zero", "0"), ("one", "1"), ("two", "2"), ("three", "3"),
+                            ("four", "4"), ("five", "5"), ("six", "6"), ("seven", "7"),
+                            ("eight", "8"), ("nine", "9")]:
+            clean_q = clean_q.replace(word, digit)
+
+        if not raw_q:
+            # Default to 'Default' or first discovered profile
             return profiles.get("Default", list(profiles.values())[0])
 
-        # Exact or partial match checks
+        # 1. Exact or substring email match (e.g. user account email)
         for folder, p in profiles.items():
-            name = p["name"].lower()
-            gaia = p["gaia_name"].lower()
-            email = p["email"].lower()
-
-            if clean_q in name or clean_q in gaia or clean_q in email:
+            email = p.get("email", "").lower()
+            if email and (clean_q in email or email in clean_q):
                 return p
 
-            # Domain check (e.g. 'college' or 'jecrc')
-            if clean_q in ("college", "jecrc", "university") and ("jecrc" in email or "jecrc" in name):
+        # 2. Match names or gaia names
+        for folder, p in profiles.items():
+            name = p.get("name", "").lower()
+            gaia = p.get("gaia_name", "").lower()
+            email = p.get("email", "").lower()
+
+            if raw_q in name or raw_q in gaia or raw_q in email:
                 return p
 
-            # Personal check
-            if clean_q in ("personal", "primary") and ("jecrc" not in email and "anuj" in name):
-                return p
+            # Dynamic domain check for academic/college profiles
+            if any(w in raw_q for w in ("college", "university", "campus", "edu", "school", "faculty", "academic", "student")):
+                if any(ext in email for ext in (".edu", ".ac.", "college", "university")) or any(ext in name for ext in ("college", "university", "edu")):
+                    return p
 
-        # Fallback to first profile
+            # Dynamic check for work / business profile
+            if any(w in raw_q for w in ("work", "office", "business", "company")):
+                if not any(ext in email for ext in ("@gmail.com", "@yahoo.", "@outlook.", "@hotmail.")):
+                    return p
+
+            # Dynamic check for personal profile
+            if any(w in raw_q for w in ("personal", "primary", "private")):
+                if not any(ext in email for ext in (".edu", ".ac.", "college", "university")):
+                    return p
+
+        # Fallback to Default or first available profile
         return profiles.get("Default", list(profiles.values())[0])
 
     def compose_gmail(self, recipient: str = "", subject: str = "", body: str = "", profile_name: str = "") -> dict:
-        """Opens Google Chrome directly in the specified profile and pre-fills Gmail compose window."""
+        """Opens Google Chrome in the specified profile and pre-fills Gmail compose window.
+        Replaces any open draft tab so tabs do not stack up repeatedly."""
         import urllib.parse
         import shutil
+
+        # If an active draft was opened during this session, close it before opening the updated one
+        if getattr(self, "active_gmail_open", False):
+            try:
+                self.focus_app("Chrome")
+                time.sleep(0.2)
+                pyautogui.hotkey('ctrl', 'w')
+                time.sleep(0.3)
+            except Exception as e:
+                print(f"[PC CONTROL] Tab reuse error: {e}")
 
         profile = self.find_chrome_profile(profile_name)
         folder = profile.get("folder", "Default")
@@ -1106,6 +1134,7 @@ class PCController:
                 import webbrowser
                 webbrowser.open(url)
 
+            self.active_gmail_open = True
             recip_text = f" to {recipient}" if recipient else ""
             return {
                 "success": True,
@@ -1122,13 +1151,14 @@ class PCController:
     def send_active_gmail(self) -> dict:
         """Brings Chrome to focus and triggers Ctrl+Enter to send the active Gmail compose draft."""
         try:
-            # Focus Chrome if possible
+            # Focus Chrome window
             self.focus_app("Chrome")
-            time.sleep(0.3)
+            time.sleep(0.4)
 
             # Gmail universal send shortcut: Ctrl + Enter
             pyautogui.hotkey('ctrl', 'enter')
             print("[PC CONTROL] Triggered Ctrl+Enter in Gmail compose")
+            self.active_gmail_open = False
             return {"success": True, "message": "Email sent successfully!"}
         except Exception as e:
             print(f"[PC CONTROL] Send email error: {e}")

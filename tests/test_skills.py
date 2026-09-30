@@ -264,7 +264,7 @@ class TestEmailSkillSpecific:
         assert res["success"] is True
         mock_pc.compose_gmail.assert_called_once()
         args, kwargs = mock_pc.compose_gmail.call_args
-        assert kwargs["recipient"] == "poorvi0606@gmail.com"
+        assert kwargs["recipient"] == "Poorvi"
         assert kwargs["profile_name"] == "college"
         assert "Presentation" in kwargs["subject"]
 

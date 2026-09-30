@@ -55,7 +55,7 @@ class CommandRouter:
 
         # ── Agent Gate: Delegate agentic intents to the LangGraph agent executor ──
         if intent in AGENTIC_INTENTS and self.agent_executor:
-            goal = brain_result.get("query") or brain_result.get("response_text") or ""
+            goal = brain_result.get("raw_text") or brain_result.get("query") or brain_result.get("response_text") or ""
             return await self.agent_executor.execute_goal(goal=goal, brain_result=brain_result)
 
         target = brain_result.get("target")

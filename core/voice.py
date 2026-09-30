@@ -25,14 +25,16 @@ WAKE_WORD_VARIANTS = [
 class VoiceEngine:
     """Voice engine with wake word detection, STT, and TTS capabilities."""
 
-    def __init__(self, on_command_callback, ws_manager):
+    def __init__(self, on_command_callback, ws_manager, memory=None):
         self.recognizer = sr.Recognizer()
         self.on_command_callback = on_command_callback
         self.ws_manager = ws_manager
+        self.memory = memory
         self.wake_word = "jarvis"
         self.is_listening = False
         self.is_muted = False
-        self.is_speaking = False  # True while TTS audio is playing — mic discards input
+        self.is_speaking = False  # True while TTS audio is playing
+        self.is_interrupted = False
         self.continuous_mode = False
         self._last_command_time = 0
         self.loop = None
@@ -45,27 +47,65 @@ class VoiceEngine:
         self._tts_loop_thread = threading.Thread(target=self._tts_loop.run_forever, daemon=True)
         self._tts_loop_thread.start()
 
-        # Load Faster Whisper Model
+        # Load Faster Whisper Model - prefer small.en for superior accent recognition, fallback to base.en
         self.whisper_model = None
-        try:
-            from faster_whisper import WhisperModel
-            print("[VOICE] Loading Whisper AI model (base.en) on GPU...")
-            self.whisper_model = WhisperModel("base.en", device="cuda", compute_type="float16")
-            print("[VOICE] Whisper AI model loaded successfully on GPU!")
-        except Exception as e:
-            print(f"[VOICE] GPU not available ({e}). Loading Whisper on CPU...")
+        for model_size in ["small.en", "base.en"]:
             try:
                 from faster_whisper import WhisperModel
-                self.whisper_model = WhisperModel("base.en", device="cpu", compute_type="int8")
-                print("[VOICE] Whisper AI model loaded successfully on CPU!")
-            except Exception as cpu_err:
-                print(f"[VOICE] Error loading Whisper on CPU: {cpu_err}")
-                print("[VOICE] Falling back to Google Web Speech API.")
+                print(f"[VOICE] Loading Whisper AI model ({model_size}) on GPU...")
+                self.whisper_model = WhisperModel(model_size, device="cuda", compute_type="float16")
+                print(f"[VOICE] Whisper AI model ({model_size}) loaded successfully on GPU!")
+                break
+            except Exception as e:
+                print(f"[VOICE] GPU not available for {model_size} ({e}). Trying CPU...")
+                try:
+                    from faster_whisper import WhisperModel
+                    self.whisper_model = WhisperModel(model_size, device="cpu", compute_type="int8")
+                    print(f"[VOICE] Whisper AI model ({model_size}) loaded successfully on CPU!")
+                    break
+                except Exception as cpu_err:
+                    print(f"[VOICE] Error loading {model_size} on CPU: {cpu_err}")
+                    continue
 
-        # Recognizer tuning for better short-phrase accuracy
-        self.recognizer.pause_threshold = 1.5       # seconds of silence before phrase is considered complete
-        self.recognizer.non_speaking_duration = 0.5  # minimum silence to mark end of phrase
+        if not self.whisper_model:
+            print("[VOICE] Falling back to Google Web Speech API.")
+
+        # Recognizer tuning for natural speech rhythm and zero premature cutoffs
+        self.recognizer.pause_threshold = 2.2        # 2.2 seconds of silence before cutting off
+        self.recognizer.non_speaking_duration = 0.8   # minimum silence before phrase end
         self.recognizer.dynamic_energy_threshold = True
+
+    def _get_dynamic_initial_prompt(self) -> str:
+        """Dynamically generates acoustic vocabulary context from local memory with zero hardcoding."""
+        parts = ["JARVIS AI assistant"]
+        if getattr(self, "memory", None):
+            try:
+                user_name = self.memory.get_memory("user_name") or self.memory.get_memory("name")
+                if user_name:
+                    parts.append(f"User: {user_name}")
+                all_mem = self.memory.get_all_memories()
+                contacts = [k.replace("contact_", "").replace("_", " ").title() for k in all_mem.keys() if k.startswith("contact_")]
+                if contacts:
+                    parts.append(f"Contacts: {', '.join(contacts)}")
+            except Exception:
+                pass
+        return ". ".join(parts) + "."
+
+    def stop_speaking(self):
+        """Immediately aborts any active speech playback and clears speech queue."""
+        while not self.speech_queue.empty():
+            try:
+                self.speech_queue.get_nowait()
+            except Exception:
+                break
+        try:
+            import pygame
+            if pygame.mixer.get_init():
+                pygame.mixer.music.stop()
+                pygame.mixer.music.unload()
+        except Exception:
+            pass
+        self.is_speaking = False
 
         # Test microphone availability
         try:
@@ -107,43 +147,74 @@ class VoiceEngine:
         """Main listening loop -- keeps mic handle open & drops audio if muted or speaking."""
         try:
             with sr.Microphone() as source:
-                print("[VOICE] Adjusting for ambient noise...")
+                # Ambient noise calibration with stable noise floor
                 self.recognizer.adjust_for_ambient_noise(source, duration=1.2)
-                # Keep threshold sufficiently high to reject ambient breathing/room hiss
-                if self.recognizer.energy_threshold < 350:
-                    self.recognizer.energy_threshold = 350
+                if self.recognizer.energy_threshold < 400:
+                    self.recognizer.energy_threshold = 400
                 self.recognizer.dynamic_energy_threshold = True
                 self.recognizer.dynamic_energy_adjustment_damping = 0.15
-                self.recognizer.pause_threshold = 0.8
+                self.recognizer.pause_threshold = 2.2  # 2.2s natural pause threshold
                 print(f"[VOICE] Ambient noise calibrated (threshold: {self.recognizer.energy_threshold:.1f})")
 
                 while self.is_listening:
                     try:
                         audio = self.recognizer.listen(
-                            source, timeout=3, phrase_time_limit=8
+                            source, timeout=3, phrase_time_limit=25
                         )
 
                         # Software Mute Check: Discard audio immediately if muted
                         if self.is_muted:
                             continue
 
-                        # Suppress mic while JARVIS is speaking to avoid hearing its own voice
-                        if self.is_speaking:
-                            continue
-
                         text = ""
                         if self.whisper_model:
                             import numpy as np
-                            # Get raw bytes (16-bit PCM at 16kHz) and convert to float32 NumPy array
                             audio_data = audio.get_raw_data(convert_rate=16000, convert_width=2)
                             audio_np = np.frombuffer(audio_data, dtype=np.int16).astype(np.float32) / 32768.0
-                            
+
+                            # Silero VAD filters out breathing, mic hiss & background fan noise
                             segments, _ = self.whisper_model.transcribe(
-                                audio_np, beam_size=5, language="en", condition_on_previous_text=False
+                                audio_np,
+                                beam_size=5,
+                                language="en",
+                                condition_on_previous_text=False,
+                                vad_filter=True,
+                                vad_parameters=dict(min_silence_duration_ms=500),
+                                initial_prompt=self._get_dynamic_initial_prompt()
                             )
-                            text = "".join([segment.text for segment in segments])
+                            text = "".join([segment.text for segment in segments]).strip()
                         else:
-                            text = self.recognizer.recognize_google(audio)
+                            text = self.recognizer.recognize_google(audio).strip()
+
+                        if not text or not text.strip():
+                            continue
+
+                        # Barge-In: Check for interrupts if JARVIS is currently speaking
+                        if self.is_speaking:
+                            lower_t = text.lower()
+                            clean_t = re.sub(r'[^\w\s]', '', lower_t).strip()
+                            interrupt_words = {"stop", "wait", "cancel", "hold on", "shut up", "be quiet", "quiet", "pause"}
+                            if any(w in lower_t for w in interrupt_words) or any(w in clean_t.split() for w in interrupt_words):
+                                print(f"[VOICE] Barge-in interrupt detected: '{text}' -- stopping speech immediately")
+                                self.stop_speaking()
+                                self.is_interrupted = True
+                                if self.loop and self.ws_manager:
+                                    asyncio.run_coroutine_threadsafe(
+                                        self.ws_manager.broadcast({"type": "command_cancelled", "text": "Cancelled"}),
+                                        self.loop
+                                    )
+                                # Check if user also gave a new command along with the interruption (e.g. "wait, find anuj modani resume")
+                                clean_new_cmd = lower_t
+                                for w in ["wait", "stop", "cancel", "hold on", "shut up", "no"]:
+                                    clean_new_cmd = re.sub(rf'\b{w}\b', '', clean_new_cmd).strip()
+                                clean_new_cmd = clean_new_cmd.lstrip(" ,.-")
+                                if clean_new_cmd and len(clean_new_cmd) > 3:
+                                    print(f"[VOICE] Routing corrected command after interrupt: '{clean_new_cmd}'")
+                                    if self.loop:
+                                        asyncio.run_coroutine_threadsafe(
+                                            self.on_command_callback(clean_new_cmd), self.loop
+                                        )
+                            continue
 
                         if not text or not text.strip():
                             continue
@@ -322,7 +393,7 @@ class VoiceEngine:
                         pygame.mixer.init()
                     pygame.mixer.music.load(temp_mp3)
                     pygame.mixer.music.play()
-                    while pygame.mixer.music.get_busy():
+                    while pygame.mixer.music.get_busy() and self.is_speaking:
                         pygame.time.Clock().tick(10)
                     pygame.mixer.music.unload()
                     try:
