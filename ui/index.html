@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JARVIS — Neural Command Interface</title>
+    <meta name="description"
+        content="JARVIS Quantum Neural Command Interface — Next-generation AI assistant with live hardware telemetry, audio-reactive Arc Reactor, and multi-device orchestration.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+    <!-- ============================================================ -->
+    <!--                  CINEMATIC BOOT SCREEN (2.5s)                -->
+    <!-- ============================================================ -->
+    <div id="boot-overlay">
+        <div class="boot-rings">
+            <div class="boot-ring-1"></div>
+            <div class="boot-ring-2"></div>
+            <div class="boot-core-glow"></div>
+        </div>
+        <div class="boot-logo-title">J . A . R . V . I . S</div>
+        <div class="boot-logo-subtitle">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+        <div class="boot-progress-bar">
+            <div class="boot-progress-fill"></div>
+        </div>
+        <div class="boot-subtext" id="boot-subtext">INITIALIZING NEURAL NETWORKS...</div>
+    </div>
+
+    <!-- TOAST CONTAINER -->
+    <div id="toast-container"></div>
+
+    <!-- REMINDER/TIMER ALERT OVERLAY -->
+    <div id="alert-overlay" class="hidden">
+        <div id="alert-box">
+            <div id="alert-icon">⏰</div>
+            <div id="alert-title">REMINDER</div>
+            <div id="alert-message">Alert message here</div>
+            <button class="settings-btn" onclick="dismissAlert()">DISMISS</button>
+        </div>
+    </div>
+
+    <!-- KEYBOARD SHORTCUTS PANEL -->
+    <div id="shortcuts-panel" class="hidden" style="position:fixed;top:76px;left:24px;background:rgba(8,15,30,0.95);border:1px solid var(--border-glow);border-radius:12px;padding:16px 20px;z-index:90;backdrop-filter:blur(16px);">
+        <div style="font-family:var(--font-display);font-size:0.85rem;color:var(--cyan);margin-bottom:10px;font-weight:700;">KEYBOARD SHORTCUTS</div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:0.8rem;color:#cbd5e1;">
+            <div><kbd style="background:rgba(255,255,255,0.1);padding:2px 6px;border-radius:3px;">SPACE</kbd> Toggle Voice Listening</div>
+            <div><kbd style="background:rgba(255,255,255,0.1);padding:2px 6px;border-radius:3px;">ESC</kbd> Dismiss Alerts / Drawers</div>
+            <div><kbd style="background:rgba(255,255,255,0.1);padding:2px 6px;border-radius:3px;">?</kbd> Toggle Shortcuts Help</div>
+            <div><kbd style="background:rgba(255,255,255,0.1);padding:2px 6px;border-radius:3px;">D</kbd> Toggle Debug Panel</div>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!--                     SLIDE-OUT CHATS DRAWER                   -->
+    <!-- ============================================================ -->
+    <div id="history-sidebar">
+        <div class="history-header">
+            <div class="history-title">CHATS ARCHIVE</div>
+            <button class="history-close-btn" onclick="toggleHistoryDrawer()">✕</button>
+        </div>
+        <div class="history-toolbar">
+            <button class="card-mini-btn" onclick="showHistoryStats()">📊 Statistics</button>
+            <button class="card-mini-btn" onclick="searchHistoryPrompt()">🔍 Search</button>
+            <button class="card-mini-btn" style="color:var(--danger);" onclick="clearHistoryList()">🗑 Clear All</button>
+        </div>
+        <div id="history-list">
+            <!-- Dynamic historical log entries populated by history_sync -->
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!--                   CONTROL CENTER MODAL                       -->
+    <!-- ============================================================ -->
+    <div id="settings-panel" class="hidden">
+        <div class="settings-header">
+            <span>⚙ CONTROL CENTER</span>
+            <button class="settings-close-btn" onclick="toggleSettingsPanel()">✕</button>
+        </div>
+        <div class="settings-body">
+            <div class="settings-card-item">
+                <div class="item-info">
+                    <h4>Voice Recognition</h4>
+                    <p>Listen for wake word ("Jarvis")</p>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" id="voice-toggle" checked onchange="toggleVoiceControl(this.checked)">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="settings-card-item">
+                <div class="item-info">
+                    <h4>Biometric Hand Mouse</h4>
+                    <p>Open Palm move, Fist click, V-sign right click</p>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" id="gesture-toggle" checked onchange="toggleGestureControl(this.checked)">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="settings-card-item">
+                <div class="item-info">
+                    <h4>Wake Word</h4>
+                    <p>Custom voice trigger</p>
+                </div>
+                <input type="text" id="wakeword-input" class="settings-input" value="Jarvis" onchange="updateWakeWord(this.value)">
+            </div>
+            <button class="settings-btn" onclick="refreshADBDevices()">🔄 REFRESH ANDROID ADB</button>
+            <button class="settings-btn" onclick="testJarvisVoice()">🔊 TEST VOICE SYNTHESIS</button>
+        </div>
+    </div>
+
+
+
+    <!-- Hidden compatibility elements for existing backend bindings -->
+    <span id="cam-live-indicator" class="hidden"></span>
+    <span id="mic-indicator" class="hidden"></span>
+    <span id="mic-label" class="hidden"></span>
+    <span id="continuous-indicator" class="hidden"></span>
+    <span id="devices-counter" class="hidden"></span>
+    <span id="gesture-indicator" class="hidden"></span>
+    <div id="pc-panel" class="hidden">
+        <input type="text" id="pc-search-input">
+    </div>
+    <div id="debug-panel" class="hidden">
+        <span id="debug-toggle"></span>
+        <pre id="debug-content"></pre>
+    </div>
+
+    <!-- ============================================================ -->
+    <!--                      MAIN APPLICATION SHELL                  -->
+    <!-- ============================================================ -->
+    <div id="app-container">
+
+        <!-- 1. TOP HUD HEADER -->
+        <header id="header-hud">
+            <div class="hud-left">
+                <div class="hud-logo">
+                    <div class="logo-glow-orb"></div>
+                    <div class="hud-title">J<span>.</span>A<span>.</span>R<span>.</span>V<span>.</span>I<span>.</span>S</div>
+                </div>
+                <div class="status-badge" id="status-badge">
+                    <span>●</span> <span id="status-text">NEURAL ONLINE</span>
+                </div>
+            </div>
+
+            <div class="hud-center">
+                <div class="hud-clock" id="sys-time">12:00:00<span>PM</span></div>
+                <div class="hud-date" id="sys-date">October 24, 2026</div>
+                <div class="hud-ticker-wrap">
+                    <div id="command-ticker">JARVIS ONLINE — ALL SUBSYSTEMS NOMINAL</div>
+                </div>
+            </div>
+
+            <div class="hud-right">
+                <div class="hud-widget weather" title="Live Weather">
+                    <span class="icon">⛅</span>
+                    <span class="temp" id="weather-temp">28°C</span>
+                    <span id="weather-city">Live</span>
+                </div>
+                <div class="hud-widget battery" title="System Battery">
+                    <div class="battery-bar-wrap">
+                        <div class="battery-bar-fill" id="battery-fill"></div>
+                    </div>
+                    <span id="battery-pct">85%</span>
+                </div>
+                <button class="hud-btn" id="cam-hud-btn" onclick="toggleCameraHUD()" title="Toggle Vision Camera HUD">📷</button>
+                <button class="hud-btn" id="mic-hud-btn" onclick="toggleVoiceMute()" title="Toggle Voice Mute (Space)">🎙️</button>
+                <button class="hud-btn" id="chats-hud-btn" onclick="toggleHistoryDrawer()" title="Open Past Chats Archive">💬</button>
+                <button class="hud-btn" id="settings-btn" onclick="toggleSettingsPanel()" title="Control Center">⚙</button>
+            </div>
+        </header>
+
+        <!-- 2. MAIN 3-COLUMN DASHBOARD -->
+        <main id="main-dashboard">
+
+            <!-- LEFT COLUMN: TELEMETRY & SYSTEM DECK -->
+            <aside id="left-deck">
+                <!-- Greeting Card -->
+                <div id="greeting-card">
+                    <div class="greeting-text">
+                        <h2 id="greeting-title">Good Evening, Sir</h2>
+                        <p>Welcome! How can I assist you today?</p>
+                    </div>
+                    <button class="greeting-chevron-btn" onclick="toggleHistoryDrawer()" title="View Chat Archive">❯</button>
+                </div>
+
+                <!-- Telemetry Gauges Card -->
+                <div class="hud-panel" style="flex: 1.2;">
+                    <div class="panel-header">
+                        <div class="panel-title"><span>⚡</span> SYSTEM TELEMETRY</div>
+                        <button class="card-mini-btn" onclick="resetNewSession()">+ New Session</button>
+                    </div>
+                    <div class="panel-body">
+                        <!-- Top Gauges: Circular CPU dial + Temp meter -->
+                        <div class="telemetry-top">
+                            <div class="dial-container">
+                                <svg class="dial-svg" viewBox="0 0 100 100">
+                                    <circle class="dial-bg" cx="50" cy="50" r="40" />
+                                    <circle class="dial-progress" id="cpu-dial-progress" cx="50" cy="50" r="40" />
+                                </svg>
+                                <div class="dial-center-text">
+                                    <div class="val" id="cpu-dial-val">28%</div>
+                                    <div class="lbl">CPU LOAD</div>
+                                </div>
+                            </div>
+                            <div class="temp-gauge-box">
+                                <div class="temp-icon">🔥</div>
+                                <div class="temp-details">
+                                    <div class="temp-val" id="cpu-temp-val">48°C</div>
+                                    <div class="temp-lbl">CPU TEMP</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Progress Bars: RAM & Storage -->
+                        <div class="stat-bar-group">
+                            <div class="stat-bar-label">
+                                <span>RAM USAGE</span>
+                                <span class="val" id="ram-stat-val">7.2 / 16 GB</span>
+                            </div>
+                            <div class="stat-bar-track">
+                                <div class="stat-bar-fill cyan" id="ram-bar-fill" style="width: 45%;"></div>
+                            </div>
+                        </div>
+
+                        <div class="stat-bar-group">
+                            <div class="stat-bar-label">
+                                <span>STORAGE (SSD)</span>
+                                <span class="val" id="ssd-stat-val">180 / 512 GB</span>
+                            </div>
+                            <div class="stat-bar-track">
+                                <div class="stat-bar-fill purple" id="ssd-bar-fill" style="width: 35%;"></div>
+                            </div>
+                        </div>
+
+                        <!-- Network Status Pill -->
+                        <div class="net-status-pill">
+                            <div class="left">
+                                <span style="font-size: 8px;">●</span> NET ONLINE
+                            </div>
+                            <div class="speed" id="net-speed-val">120.4 Mbps</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- DEDICATED VISION DOCK BAY (Zero Overlap with other cards) -->
+                <div id="vision-dock-slot">
+                    <div id="cam-pip-window" class="hidden docked">
+                        <div class="cam-pip-header" id="cam-pip-header">
+                            <div class="cam-header-left">
+                                <span class="cam-drag-handle" title="Drag to float anywhere">⠿</span>
+                                <span>VISION FEED</span>
+                                <span class="cam-status-dot">●</span>
+                            </div>
+                            <div class="cam-header-actions">
+                                <button id="cam-dock-btn" class="cam-header-btn" onclick="toggleVisionDock(event)" title="Toggle Dock into Deck / Float Anywhere">⤢ FLOAT</button>
+                                <button id="cam-close-btn" class="cam-header-btn close" onclick="toggleCameraHUD(event)" title="Turn Off Camera">✕</button>
+                            </div>
+                        </div>
+                        <div class="cam-view-wrap">
+                            <canvas id="cam-canvas" width="320" height="240"></canvas>
+                            <canvas id="skeleton-canvas" width="320" height="240"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- AI Engine Configuration Card -->
+                <div class="hud-panel" style="flex: 0.8;">
+                    <div class="panel-header">
+                        <div class="panel-title"><span>🧠</span> AI CONFIGURATION</div>
+                    </div>
+                    <div class="panel-body">
+                        <div class="ai-config-row">
+                            <span class="label">Primary Engine</span>
+                            <span class="val">GROQ / LLaMA-3.3-70B</span>
+                        </div>
+                        <div class="ai-config-row">
+                            <span class="label">Agent Automation</span>
+                            <span class="val">LangGraph + Playwright</span>
+                        </div>
+                        <div class="ai-config-row">
+                            <span class="label">Windows Automation</span>
+                            <span class="val">UI Automation Tree (UIA)</span>
+                        </div>
+                        <div class="ai-config-row">
+                            <span class="label">Voice Synthesis</span>
+                            <span class="val">Edge-TTS (Neural)</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- CENTER COLUMN: NEXT-GEN QUANTUM ARC REACTOR -->
+            <section id="center-deck">
+                <div class="arc-reactor-wrap" id="arc-reactor">
+                    <!-- Outer Rotating Tachometer -->
+                    <div class="reactor-ring-outer"></div>
+                    <!-- Middle Segmented Shield -->
+                    <div class="reactor-ring-mid"></div>
+                    <div class="reactor-ring-accent"></div>
+
+                    <!-- Horizontal Audio Wave Equalizer (Reacts during speech) -->
+                    <div class="audio-wave-eq" id="audio-wave-eq">
+                        <!-- 28 animated bars created dynamically -->
+                    </div>
+
+                    <!-- Glowing Fusion Core -->
+                    <div class="reactor-core">
+                        <div class="core-inner-orb"></div>
+                    </div>
+                </div>
+
+                <div class="reactor-title-block">
+                    <h1 class="reactor-main-title">J<span>.</span>A<span>.</span>R<span>.</span>V<span>.</span>I<span>.</span>S</h1>
+                    <div class="reactor-subtitle">NEURAL COMMAND INTERFACE</div>
+                    <div class="reactor-status-pill">
+                        <div class="status-dot-pulse"></div>
+                        <span id="reactor-status-text">Listening for wake words...</span>
+                    </div>
+                </div>
+
+                <!-- Spoken response message banner -->
+                <div id="response-text">"Welcome back, Sir. How may I be of assistance?"</div>
+            </section>
+
+            <!-- RIGHT COLUMN: CONVERSATION & MEMORY DECK -->
+            <aside id="right-deck">
+                <!-- Live Conversation Card -->
+                <div class="hud-panel" id="conversation-card">
+                    <div class="panel-header">
+                        <div class="panel-title"><span>💬</span> NEURAL CONVERSATION</div>
+                        <div class="panel-actions">
+                            <button class="card-mini-btn" onclick="clearLiveChat()">🗑 Clear</button>
+                            <button class="card-mini-btn" onclick="exportChatLog()">📥 Export</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <div id="conversation-stream">
+                            <!-- Clean active chat messages -->
+                            <div class="chat-bubble jarvis">
+                                <div class="bubble-meta">
+                                    <span>JARVIS</span>
+                                    <span>SYSTEM READY</span>
+                                </div>
+                                <div class="bubble-content">
+                                    All core subsystems operational. Voice recognition, Playwright browser, and Windows UI automation active.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Memory & Agenda Card -->
+                <div class="hud-panel" id="memory-card">
+                    <div class="panel-header">
+                        <div class="agenda-tabs">
+                            <button class="tab-btn active" id="tab-agenda-btn" onclick="switchAgendaTab('agenda')">📅 TODAY'S AGENDA</button>
+                            <button class="tab-btn" id="tab-memory-btn" onclick="switchAgendaTab('memory')">📌 MEMORY VAULT</button>
+                        </div>
+                    </div>
+                    <div class="panel-body">
+                        <!-- Agenda View -->
+                        <div class="agenda-list" id="agenda-view">
+                            <div class="empty-state-notice">
+                                <span>📅</span>
+                                <div>No active reminders scheduled.<br>Say "Remind me to..." to add one.</div>
+                            </div>
+                        </div>
+
+                        <!-- Memory Facts View -->
+                        <div class="agenda-list hidden" id="memory-view">
+                            <div class="empty-state-notice">
+                                <span>🧠</span>
+                                <div>No memory facts saved yet.<br>JARVIS learns facts automatically as you talk.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+        </main>
+
+        <!-- 3. BOTTOM FLOATING COMMAND CONSOLE -->
+        <div id="bottom-console-wrap">
+            <div class="quick-chips-row">
+                <button class="quick-chip" onclick="executeQuickPrompt('Research latest AI agent news')">🔍 Web Research</button>
+                <button class="quick-chip" onclick="executeQuickPrompt('Open Notepad and write project summary')">💻 PC Control</button>
+                <button class="quick-chip" onclick="executeQuickPrompt('Set a reminder to review report in 1 hour')">⏰ Set Reminder</button>
+                <button class="quick-chip" onclick="executeQuickPrompt('Save fact: I am preparing for final project review')">🧠 Remember Fact</button>
+            </div>
+
+            <div class="console-pill-bar">
+                <input type="text" id="console-input" class="console-input" placeholder="Type a command or ask a question..." onkeydown="handleInputKey(event)">
+                <button class="mic-orb-btn" id="mic-orb-btn" onclick="toggleVoiceMute()" title="Click to Talk / Mute">🎤</button>
+                <button class="send-action-btn" id="console-send-btn" onclick="submitConsoleCommand()" title="Send Command">➤</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ============================================================ -->
+    <!--                      JAVASCRIPT CONTROLLER                   -->
+    <!-- ============================================================ -->
+    <script>
+        (() => {
+            'use strict';
+
+            // Global State
+            let ws = null;
+            let isVoiceMuted = false;
+            let isCameraActive = false;
+            let activeTab = 'agenda';
+            let chatCount = 0;
+            let alertTimeout = null;
+
+            // ── Boot Sequence (2.5s) ──
+            const bootOverlay = document.getElementById('boot-overlay');
+            const bootSubtext = document.getElementById('boot-subtext');
+            setTimeout(() => { if (bootSubtext) bootSubtext.textContent = "SYNCHRONIZING QUANTUM CORE..."; }, 800);
+            setTimeout(() => { if (bootSubtext) bootSubtext.textContent = "NEURAL PROTOCOLS VERIFIED"; }, 1700);
+            setTimeout(() => {
+                if (bootOverlay) bootOverlay.classList.add('fade-out');
+            }, 2500);
+
+            // ── Dynamic Clock & Date ──
+            function updateClock() {
+                const now = new Date();
+                let hours = now.getHours();
+                const ampm = hours >= 12 ? 'PM' : 'AM';
+                hours = hours % 12 || 12;
+                const minutes = String(now.getMinutes()).padStart(2, '0');
+                const seconds = String(now.getSeconds()).padStart(2, '0');
+                
+                const timeEl = document.getElementById('sys-time');
+                if (timeEl) timeEl.innerHTML = `${hours}:${minutes}:${seconds}<span>${ampm}</span>`;
+
+                const options = { year: 'numeric', month: 'long', day: 'numeric' };
+                const dateEl = document.getElementById('sys-date');
+                if (dateEl) dateEl.textContent = now.toLocaleDateString('en-US', options);
+
+                // Greeting adjustment
+                const greetingEl = document.getElementById('greeting-title');
+                if (greetingEl) {
+                    const rawH = now.getHours();
+                    if (rawH < 12) greetingEl.textContent = "Good Morning, Sir";
+                    else if (rawH < 17) greetingEl.textContent = "Good Afternoon, Sir";
+                    else if (rawH < 22) greetingEl.textContent = "Good Evening, Sir";
+                    else greetingEl.textContent = "Good Night, Sir";
+                }
+            }
+            setInterval(updateClock, 1000);
+            updateClock();
+
+            // ── Equalizer Waveform Builder ──
+            const eqWrap = document.getElementById('audio-wave-eq');
+            if (eqWrap) {
+                for (let i = 0; i < 28; i++) {
+                    const bar = document.createElement('div');
+                    bar.className = 'eq-bar';
+                    bar.style.height = `${4 + Math.sin(i * 0.4) * 3}px`;
+                    eqWrap.appendChild(bar);
+                }
+            }
+
+            let eqAnimInterval = null;
+            function triggerWaveform(duration = 4000) {
+                const bars = document.querySelectorAll('.eq-bar');
+                const reactor = document.getElementById('arc-reactor');
+                if (reactor) reactor.classList.add('listening');
+
+                if (eqAnimInterval) clearInterval(eqAnimInterval);
+                eqAnimInterval = setInterval(() => {
+                    bars.forEach((b, idx) => {
+                        const h = 4 + Math.floor(Math.random() * 32);
+                        b.style.height = `${h}px`;
+                    });
+                }, 80);
+
+                setTimeout(() => {
+                    clearInterval(eqAnimInterval);
+                    bars.forEach((b, i) => {
+                        b.style.height = `${4 + Math.sin(i * 0.4) * 3}px`;
+                    });
+                    if (reactor) reactor.classList.remove('listening');
+                }, duration);
+            }
+
+            // ── Genuine Live Hardware Telemetry ──
+            async function fetchTelemetry() {
+                try {
+                    const res = await fetch('/api/telemetry');
+                    if (!res.ok) return;
+                    const data = await res.json();
+
+                    const dialProgress = document.getElementById('cpu-dial-progress');
+                    const dialVal = document.getElementById('cpu-dial-val');
+                    if (dialProgress && dialVal) {
+                        dialVal.textContent = `${Math.round(data.cpu_percent)}%`;
+                        const offset = 251.2 - (251.2 * data.cpu_percent) / 100;
+                        dialProgress.style.strokeDashoffset = offset;
+                    }
+
+                    const tempVal = document.getElementById('cpu-temp-val');
+                    if (tempVal) tempVal.textContent = `${data.cpu_temp}°C`;
+
+                    const ramVal = document.getElementById('ram-stat-val');
+                    const ramFill = document.getElementById('ram-bar-fill');
+                    if (ramVal && ramFill) {
+                        ramVal.textContent = `${data.ram_used_gb} / ${data.ram_total_gb} GB`;
+                        ramFill.style.width = `${Math.min(100, data.ram_percent)}%`;
+                    }
+
+                    const ssdVal = document.getElementById('ssd-stat-val');
+                    const ssdFill = document.getElementById('ssd-bar-fill');
+                    if (ssdVal && ssdFill) {
+                        ssdVal.textContent = `${data.storage_used_gb} / ${data.storage_total_gb} GB`;
+                        ssdFill.style.width = `${Math.min(100, data.storage_percent)}%`;
+                    }
+
+                    const netVal = document.getElementById('net-speed-val');
+                    if (netVal) {
+                        netVal.textContent = `${data.net_speed_mbps.toFixed(1)} Mbps`;
+                    }
+                } catch (e) {
+                    console.warn('[TELEMETRY] Fetch error:', e);
+                }
+            }
+            setInterval(fetchTelemetry, 2000);
+            fetchTelemetry();
+
+            // ── Dynamic Memory & Agenda Fetcher ──
+            async function fetchMemoryAndAgenda() {
+                try {
+                    const res = await fetch('/api/memory_and_agenda');
+                    if (!res.ok) return;
+                    const data = await res.json();
+
+                    // 1. Reminders / Agenda
+                    const agendaView = document.getElementById('agenda-view');
+                    if (agendaView) {
+                        if (!data.reminders || data.reminders.length === 0) {
+                            agendaView.innerHTML = `
+                                <div class="empty-state-notice">
+                                    <span>📅</span>
+                                    <div>No active reminders scheduled.<br>Say "Remind me to..." to add one.</div>
+                                </div>
+                            `;
+                        } else {
+                            agendaView.innerHTML = '';
+                            data.reminders.forEach(r => {
+                                const item = document.createElement('div');
+                                item.className = 'agenda-item';
+                                item.innerHTML = `<span class="item-title">⏰ ${r.title}</span><span class="item-time">${r.remind_at}</span>`;
+                                agendaView.appendChild(item);
+                            });
+                        }
+                    }
+
+                    // 2. Extracted Facts / Memories
+                    const memoryView = document.getElementById('memory-view');
+                    if (memoryView) {
+                        if (!data.facts || data.facts.length === 0) {
+                            memoryView.innerHTML = `
+                                <div class="empty-state-notice">
+                                    <span>🧠</span>
+                                    <div>No memory facts saved yet.<br>JARVIS learns facts automatically as you talk.</div>
+                                </div>
+                            `;
+                        } else {
+                            memoryView.innerHTML = '';
+                            data.facts.forEach(f => {
+                                const item = document.createElement('div');
+                                item.className = 'memory-fact-item';
+                                item.innerHTML = `<span>🧠</span><span><strong>${f.key}:</strong> ${f.value}</span>`;
+                                memoryView.appendChild(item);
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.warn('[AGENDA/MEMORY] Fetch error:', e);
+                }
+            }
+            setInterval(fetchMemoryAndAgenda, 8000);
+            fetchMemoryAndAgenda();
+
+            // ── Real Battery Level ──
+            if (navigator.getBattery) {
+                navigator.getBattery().then(bat => {
+                    function updateBat() {
+                        const pct = Math.round(bat.level * 100);
+                        const pctEl = document.getElementById('battery-pct');
+                        const fillEl = document.getElementById('battery-fill');
+                        if (pctEl) pctEl.textContent = `${pct}%`;
+                        if (fillEl) fillEl.style.width = `${pct}%`;
+                    }
+                    updateBat();
+                    bat.addEventListener('levelchange', updateBat);
+                });
+            }
+
+            // ── WebSocket Protocol ──
+            function connectWebSocket() {
+                const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+                ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+                ws.onopen = () => {
+                    console.log('%c[JARVIS WS] Connected', 'color: #00f0ff; font-weight: bold;');
+                    updateTicker('JARVIS ONLINE — ALL PROTOCOLS SYNCHRONIZED', '#00f0ff');
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        handleMessage(data);
+                    } catch (e) {
+                        console.warn('[JARVIS WS] Non-JSON payload:', event.data);
+                    }
+                };
+
+                ws.onclose = () => {
+                    updateTicker('CONNECTION LOST — RECONNECTING...', '#ef4444');
+                    setTimeout(connectWebSocket, 1500);
+                };
+            }
+
+            function sendJsonMsg(obj) {
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify(obj));
+                }
+            }
+
+            // ── Message Dispatch ──
+            function handleMessage(data) {
+                switch (data.type) {
+                    case 'system_status':
+                        updateTicker(data.status || 'JARVIS ONLINE', '#00f0ff');
+                        break;
+
+                    case 'history_sync':
+                        if (data.history && Array.isArray(data.history)) {
+                            const list = document.getElementById('history-list');
+                            if (list) {
+                                list.innerHTML = '';
+                                data.history.forEach(item => {
+                                    addHistoryArchiveEntry(item.role === 'user' ? 'USER' : 'JARVIS', item.message, item.intent || 'general');
+                                });
+                            }
+                        }
+                        break;
+
+                    case 'jarvis_speak':
+                    case 'ultron_speak':
+                        appendChatMessage('jarvis', data.text);
+                        showResponseBanner(data.text);
+                        triggerWaveform(5000);
+                        setReactorState('speaking', 5000);
+                        break;
+
+                    case 'user_spoke':
+                        appendChatMessage('user', data.text);
+                        triggerWaveform(2500);
+                        setReactorState('listening', 2500);
+                        break;
+
+                    case 'command_result':
+                        if (data.brain && data.brain.response_text) {
+                            appendChatMessage('jarvis', data.brain.response_text, data.brain.intent);
+                        }
+                        setTimeout(fetchMemoryAndAgenda, 800);
+                        break;
+
+                    case 'action_result':
+                        showToast(data.message, data.success);
+                        updateTicker(`ACTION: ${data.message}`, data.success ? '#10b981' : '#ef4444');
+                        setTimeout(fetchMemoryAndAgenda, 800);
+                        break;
+
+                    case 'reminder_alert':
+                        showAlertOverlay('⏰', 'REMINDER', data.title);
+                        showToast(`⏰ Reminder: ${data.title}`, true);
+                        fetchMemoryAndAgenda();
+                        break;
+
+                    case 'timer_alert':
+                        showAlertOverlay('✅', 'TIMER FINISHED', data.label);
+                        showToast(`✅ ${data.label} completed`, true);
+                        break;
+
+                    case 'camera_frame':
+                        drawCameraFrame(data.frame);
+                        break;
+
+                    case 'gesture_skeleton':
+                        drawSkeleton(data.landmarks);
+                        break;
+
+                    case 'voice_status':
+                        syncVoiceUI(data.active);
+                        break;
+
+                    case 'camera_status':
+                        syncCameraUI(data.status === 'open');
+                        break;
+                }
+            }
+
+            // ── Reactor State Animation Shifts ──
+            let reactorStateTimeout = null;
+            function setReactorState(state, duration = 3000) {
+                const reactor = document.getElementById('arc-reactor');
+                const text = document.getElementById('reactor-status-text');
+                if (!reactor) return;
+
+                reactor.classList.remove('listening', 'thinking');
+                if (state === 'listening') {
+                    reactor.classList.add('listening');
+                    if (text) text.textContent = "Listening to user...";
+                } else if (state === 'thinking') {
+                    reactor.classList.add('thinking');
+                    if (text) text.textContent = "Executing agent neural reasoning...";
+                } else if (state === 'speaking') {
+                    if (text) text.textContent = "JARVIS speaking...";
+                }
+
+                if (reactorStateTimeout) clearTimeout(reactorStateTimeout);
+                reactorStateTimeout = setTimeout(() => {
+                    reactor.classList.remove('listening', 'thinking');
+                    if (text) text.textContent = "Listening for wake words...";
+                }, duration);
+            }
+
+            // ── Live Chat Stream Handlers ──
+            function appendChatMessage(role, text, actionBadge = null) {
+                const stream = document.getElementById('conversation-stream');
+                if (!stream) return;
+
+                const now = new Date();
+                const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+                const bubble = document.createElement('div');
+                bubble.className = `chat-bubble ${role}`;
+
+                let badgeHtml = '';
+                if (actionBadge) {
+                    badgeHtml = `<div class="action-badge-chip">⚡ ${actionBadge.toUpperCase()}</div>`;
+                }
+
+                bubble.innerHTML = `
+                    <div class="bubble-meta">
+                        <span>${role === 'user' ? 'USER' : 'JARVIS'}</span>
+                        <span>${timeStr}</span>
+                    </div>
+                    <div class="bubble-content">
+                        ${text}
+                        ${badgeHtml}
+                    </div>
+                `;
+
+                stream.appendChild(bubble);
+                stream.scrollTop = stream.scrollHeight;
+                chatCount++;
+            }
+
+            function showResponseBanner(text) {
+                const el = document.getElementById('response-text');
+                if (el) {
+                    el.textContent = `"${text}"`;
+                    el.classList.add('visible');
+                    setTimeout(() => el.classList.remove('visible'), 6000);
+                }
+            }
+
+            // ── Input & Command Submission ──
+            window.handleInputKey = function(event) {
+                if (event.key === 'Enter') {
+                    submitConsoleCommand();
+                }
+            };
+
+            window.submitConsoleCommand = function() {
+                const input = document.getElementById('console-input');
+                if (!input || !input.value.trim()) return;
+
+                const text = input.value.trim();
+                input.value = '';
+
+                // Show in live chat
+                appendChatMessage('user', text);
+
+                // Send to backend
+                sendJsonMsg({ type: 'pc_action', action: 'web_search', query: text });
+                updateTicker(`COMMAND SENT: ${text}`, '#00f0ff');
+                setReactorState('thinking', 4000);
+            };
+
+            window.executeQuickPrompt = function(promptText) {
+                const input = document.getElementById('console-input');
+                if (input) {
+                    input.value = promptText;
+                    input.focus();
+                }
+            };
+
+            window.clearLiveChat = function() {
+                const stream = document.getElementById('conversation-stream');
+                if (stream) {
+                    stream.innerHTML = `
+                        <div class="chat-bubble jarvis">
+                            <div class="bubble-meta"><span>JARVIS</span><span>SCREEN CLEARED</span></div>
+                            <div class="bubble-content">Screen cleared. Awaiting your next instruction.</div>
+                        </div>
+                    `;
+                }
+                showToast("Chat screen cleared", true);
+            };
+
+            window.exportChatLog = function() {
+                const stream = document.getElementById('conversation-stream');
+                if (!stream) return;
+                const text = stream.innerText;
+                const blob = new Blob([text], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `jarvis_chat_${Date.now()}.txt`;
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast("Chat log exported", true);
+            };
+
+            window.resetNewSession = function() {
+                clearLiveChat();
+                updateTicker("NEW SESSION INITIALIZED", '#10b981');
+                showToast("New conversation session started", true);
+            };
+
+            // ── Drawer & Modal Toggles ──
+            window.toggleHistoryDrawer = function() {
+                const drawer = document.getElementById('history-sidebar');
+                if (drawer) drawer.classList.toggle('open');
+            };
+
+            window.toggleSettingsPanel = function() {
+                const panel = document.getElementById('settings-panel');
+                if (panel) panel.classList.toggle('hidden');
+            };
+
+            // ── Camera & Mic Synchronization Handlers ──
+            function syncVoiceUI(active) {
+                isVoiceMuted = !active;
+                const voiceToggle = document.getElementById('voice-toggle');
+                if (voiceToggle) voiceToggle.checked = active;
+
+                const micHudBtn = document.getElementById('mic-hud-btn');
+                if (micHudBtn) {
+                    micHudBtn.classList.toggle('active', active);
+                    micHudBtn.classList.toggle('muted', !active);
+                    micHudBtn.title = active ? 'Mute Microphone (Space)' : 'Unmute Microphone (Space)';
+                }
+
+                const micOrbBtn = document.getElementById('mic-orb-btn');
+                if (micOrbBtn) {
+                    micOrbBtn.classList.toggle('recording', active);
+                    micOrbBtn.classList.toggle('muted', !active);
+                }
+            }
+
+            // ── Camera PiP Dragging & Docking Engine ──
+            let isCamDocked = localStorage.getItem('jarvis_cam_docked') !== 'false';
+            let isDraggingCam = false;
+            let dragStartX = 0;
+            let dragStartY = 0;
+            let camInitialLeft = 0;
+            let camInitialTop = 0;
+
+            function initCamPosition() {
+                const pip = document.getElementById('cam-pip-window');
+                const slot = document.getElementById('vision-dock-slot');
+                const dockBtn = document.getElementById('cam-dock-btn');
+                if (!pip || !slot) return;
+
+                if (isCamDocked) {
+                    pip.classList.remove('floating');
+                    pip.classList.add('docked');
+                    pip.style.left = '';
+                    pip.style.top = '';
+                    if (pip.parentNode !== slot) slot.appendChild(pip);
+                    if (dockBtn) dockBtn.textContent = '⤢ FLOAT';
+                } else {
+                    pip.classList.remove('docked');
+                    pip.classList.add('floating');
+                    if (pip.parentNode !== document.body) document.body.appendChild(pip);
+                    if (dockBtn) dockBtn.textContent = '📌 DOCK';
+                    
+                    const savedPos = localStorage.getItem('jarvis_cam_pos');
+                    if (savedPos) {
+                        try {
+                            const pos = JSON.parse(savedPos);
+                            const clampedX = Math.max(10, Math.min(window.innerWidth - 270, pos.left));
+                            const clampedY = Math.max(70, Math.min(window.innerHeight - 210, pos.top));
+                            pip.style.left = `${clampedX}px`;
+                            pip.style.top = `${clampedY}px`;
+                        } catch (e) {
+                            pip.style.left = `${window.innerWidth - 650}px`;
+                            pip.style.top = '80px';
+                        }
+                    } else {
+                        pip.style.left = `${window.innerWidth - 650}px`;
+                        pip.style.top = '80px';
+                    }
+                }
+            }
+
+            window.toggleVisionDock = function(e) {
+                if (e) e.stopPropagation();
+                const pip = document.getElementById('cam-pip-window');
+                const slot = document.getElementById('vision-dock-slot');
+                const dockBtn = document.getElementById('cam-dock-btn');
+                if (!pip || !slot) return;
+
+                isCamDocked = !isCamDocked;
+                localStorage.setItem('jarvis_cam_docked', isCamDocked);
+
+                if (isCamDocked) {
+                    pip.classList.remove('floating');
+                    pip.classList.add('docked');
+                    pip.style.left = '';
+                    pip.style.top = '';
+                    slot.appendChild(pip);
+                    if (dockBtn) dockBtn.textContent = '⤢ FLOAT';
+                    showToast("Vision Feed docked in Left Deck (Zero Overlap)", true);
+                } else {
+                    pip.classList.remove('docked');
+                    pip.classList.add('floating');
+                    document.body.appendChild(pip);
+                    if (dockBtn) dockBtn.textContent = '📌 DOCK';
+                    
+                    const savedPos = localStorage.getItem('jarvis_cam_pos');
+                    if (savedPos) {
+                        try {
+                            const pos = JSON.parse(savedPos);
+                            const clampedX = Math.max(10, Math.min(window.innerWidth - 270, pos.left));
+                            const clampedY = Math.max(70, Math.min(window.innerHeight - 210, pos.top));
+                            pip.style.left = `${clampedX}px`;
+                            pip.style.top = `${clampedY}px`;
+                        } catch (err) {
+                            pip.style.left = `${window.innerWidth - 650}px`;
+                            pip.style.top = '80px';
+                        }
+                    } else {
+                        pip.style.left = `${window.innerWidth - 650}px`;
+                        pip.style.top = '80px';
+                    }
+                    showToast("Vision Feed floating -- drag title bar to reposition", true);
+                }
+            };
+
+            function setupCamDraggable() {
+                const header = document.getElementById('cam-pip-header');
+                const pip = document.getElementById('cam-pip-window');
+                if (!header || !pip) return;
+
+                header.addEventListener('pointerdown', (e) => {
+                    if (e.target.tagName === 'BUTTON' || e.target.closest('button')) return;
+
+                    // If currently docked, automatically pop out into free-roam float mode on drag!
+                    if (isCamDocked) {
+                        const rect = pip.getBoundingClientRect();
+                        isCamDocked = false;
+                        localStorage.setItem('jarvis_cam_docked', 'false');
+                        pip.classList.remove('docked');
+                        pip.classList.add('floating');
+                        document.body.appendChild(pip);
+                        pip.style.left = `${rect.left}px`;
+                        pip.style.top = `${rect.top}px`;
+                        const dockBtn = document.getElementById('cam-dock-btn');
+                        if (dockBtn) dockBtn.textContent = '📌 DOCK';
+                    }
+
+                    isDraggingCam = true;
+                    dragStartX = e.clientX;
+                    dragStartY = e.clientY;
+                    camInitialLeft = pip.offsetLeft;
+                    camInitialTop = pip.offsetTop;
+
+                    header.classList.add('dragging');
+                    try { header.setPointerCapture(e.pointerId); } catch (_) {}
+                });
+
+                header.addEventListener('pointermove', (e) => {
+                    if (!isDraggingCam) return;
+                    const dx = e.clientX - dragStartX;
+                    const dy = e.clientY - dragStartY;
+
+                    let newLeft = camInitialLeft + dx;
+                    let newTop = camInitialTop + dy;
+
+                    const minLeft = 8;
+                    const maxLeft = window.innerWidth - pip.offsetWidth - 8;
+                    const minTop = 64;
+                    const maxTop = window.innerHeight - pip.offsetHeight - 8;
+
+                    newLeft = Math.max(minLeft, Math.min(maxLeft, newLeft));
+                    newTop = Math.max(minTop, Math.min(maxTop, newTop));
+
+                    pip.style.left = `${newLeft}px`;
+                    pip.style.top = `${newTop}px`;
+                });
+
+                const endDrag = (e) => {
+                    if (!isDraggingCam) return;
+                    isDraggingCam = false;
+                    header.classList.remove('dragging');
+                    try { header.releasePointerCapture(e.pointerId); } catch (_) {}
+
+                    if (pip.classList.contains('floating')) {
+                        localStorage.setItem('jarvis_cam_pos', JSON.stringify({
+                            left: pip.offsetLeft,
+                            top: pip.offsetTop
+                        }));
+                    }
+                };
+
+                header.addEventListener('pointerup', endDrag);
+                header.addEventListener('pointercancel', endDrag);
+            }
+
+            function syncCameraUI(open) {
+                isCameraActive = open;
+                const gestureToggle = document.getElementById('gesture-toggle');
+                if (gestureToggle) gestureToggle.checked = open;
+
+                const camHudBtn = document.getElementById('cam-hud-btn');
+                if (camHudBtn) {
+                    camHudBtn.classList.toggle('active', open);
+                    camHudBtn.classList.toggle('muted', !open);
+                    camHudBtn.title = open ? 'Turn Off Vision Camera' : 'Turn On Vision Camera';
+                }
+
+                const pip = document.getElementById('cam-pip-window');
+                if (pip) {
+                    if (open) {
+                        pip.classList.remove('hidden');
+                        initCamPosition();
+                    } else {
+                        pip.classList.add('hidden');
+                    }
+                }
+            }
+
+            window.toggleCameraHUD = function(e) {
+                if (e) e.stopPropagation();
+                const targetState = !isCameraActive;
+                sendJsonMsg({ type: 'toggle_gesture', enabled: targetState });
+            };
+
+            window.toggleCameraFeed = function() {
+                toggleCameraHUD();
+            };
+
+            window.toggleVoiceMute = function() {
+                const targetState = isVoiceMuted;
+                sendJsonMsg({ type: 'toggle_voice', enabled: targetState });
+            };
+
+            // ── Tab Switcher (Agenda vs Memory) ──
+            window.switchAgendaTab = function(tabName) {
+                const agendaBtn = document.getElementById('tab-agenda-btn');
+                const memoryBtn = document.getElementById('tab-memory-btn');
+                const agendaView = document.getElementById('agenda-view');
+                const memoryView = document.getElementById('memory-view');
+
+                if (tabName === 'agenda') {
+                    if (agendaBtn) agendaBtn.classList.add('active');
+                    if (memoryBtn) memoryBtn.classList.remove('active');
+                    if (agendaView) agendaView.classList.remove('hidden');
+                    if (memoryView) memoryView.classList.add('hidden');
+                } else {
+                    if (agendaBtn) agendaBtn.classList.remove('active');
+                    if (memoryBtn) memoryBtn.classList.add('active');
+                    if (agendaView) agendaView.classList.add('hidden');
+                    if (memoryView) memoryView.classList.remove('hidden');
+                }
+            };
+
+            function addAgendaItem(title, timeStr) {
+                const view = document.getElementById('agenda-view');
+                if (!view) return;
+                const item = document.createElement('div');
+                item.className = 'agenda-item';
+                item.innerHTML = `<span class="item-title">⏰ ${title}</span><span class="item-time">${timeStr}</span>`;
+                view.insertBefore(item, view.firstChild);
+            }
+
+            // ── History Archive Entries ──
+            function addHistoryArchiveEntry(role, text, intent) {
+                const list = document.getElementById('history-list');
+                if (!list) return;
+
+                const item = document.createElement('div');
+                item.className = 'history-item';
+                item.innerHTML = `
+                    <div class="history-top">
+                        <span>${role}</span>
+                        <span class="history-badge ${intent}">${intent}</span>
+                    </div>
+                    <div class="history-cmd">${text}</div>
+                `;
+                list.appendChild(item);
+            }
+
+            window.showHistoryStats = function() {
+                const list = document.getElementById('history-list');
+                const count = list ? list.children.length : 0;
+                showToast(`Total logged interactions: ${count}`, true);
+            };
+
+            window.searchHistoryPrompt = function() {
+                const q = prompt("Search past interactions:");
+                if (!q) return;
+                const items = document.querySelectorAll('.history-item');
+                items.forEach(el => {
+                    const match = el.textContent.toLowerCase().includes(q.toLowerCase());
+                    el.style.display = match ? 'flex' : 'none';
+                });
+            };
+
+            window.clearHistoryList = function() {
+                const list = document.getElementById('history-list');
+                if (list) list.innerHTML = '';
+                showToast("Archive cleared", true);
+            };
+
+            // ── Settings Backend Handlers ──
+            window.toggleVoiceControl = function(enabled) {
+                sendJsonMsg({ type: 'toggle_voice', enabled: enabled });
+            };
+
+            window.toggleGestureControl = function(enabled) {
+                sendJsonMsg({ type: 'toggle_gesture', enabled: enabled });
+            };
+
+            window.updateWakeWord = function(word) {
+                sendJsonMsg({ type: 'update_wake_word', wake_word: word });
+                showToast(`Wake word set to: ${word}`, true);
+            };
+
+            window.refreshADBDevices = function() {
+                sendJsonMsg({ type: 'refresh_adb' });
+                showToast("ADB device discovery refreshed", true);
+            };
+
+            window.testJarvisVoice = function() {
+                sendJsonMsg({ type: 'test_voice' });
+            };
+
+            // ── Toast & Alert Helpers ──
+            function showToast(message, isSuccess = true) {
+                const container = document.getElementById('toast-container');
+                if (!container) return;
+
+                while (container.children.length >= 3) {
+                    container.removeChild(container.firstChild);
+                }
+
+                const toast = document.createElement('div');
+                toast.className = `toast ${isSuccess ? 'success' : 'error'}`;
+                toast.innerHTML = `<span>${isSuccess ? '✓' : 'ℹ'}</span> <span>${message}</span>`;
+                container.appendChild(toast);
+                setTimeout(() => { if (toast.parentNode) toast.remove(); }, 3500);
+            }
+
+            function updateTicker(text, color = '#00f0ff') {
+                const ticker = document.getElementById('command-ticker');
+                if (!ticker) return;
+                ticker.style.opacity = '0';
+                setTimeout(() => {
+                    ticker.textContent = text;
+                    ticker.style.color = color;
+                    ticker.style.opacity = '1';
+                }, 200);
+            }
+
+            window.showAlertOverlay = function(icon, title, message) {
+                const overlay = document.getElementById('alert-overlay');
+                const iconEl = document.getElementById('alert-icon');
+                const titleEl = document.getElementById('alert-title');
+                const msgEl = document.getElementById('alert-message');
+                if (iconEl) iconEl.textContent = icon || '⏰';
+                if (titleEl) titleEl.textContent = title || 'ALERT';
+                if (msgEl) msgEl.textContent = message || '';
+                if (overlay) overlay.classList.remove('hidden');
+                if (alertTimeout) clearTimeout(alertTimeout);
+                alertTimeout = setTimeout(dismissAlert, 30000);
+            };
+
+            window.dismissAlert = function() {
+                const overlay = document.getElementById('alert-overlay');
+                if (overlay) overlay.classList.add('hidden');
+                if (alertTimeout) clearTimeout(alertTimeout);
+            };
+
+            // ── Camera & Gesture Drawing (in PiP) ──
+            const camCanvas = document.getElementById('cam-canvas');
+            const camCtx = camCanvas ? camCanvas.getContext('2d') : null;
+            const skelCanvas = document.getElementById('skeleton-canvas');
+            const skelCtx = skelCanvas ? skelCanvas.getContext('2d') : null;
+            const camImg = new Image();
+            let isCamLoading = false;
+
+            function drawCameraFrame(base64) {
+                if (!camCtx || isCamLoading) return;
+                isCamLoading = true;
+                camImg.onload = () => {
+                    isCamLoading = false;
+                    if (camCanvas.width !== camImg.width) {
+                        camCanvas.width = camImg.width;
+                        camCanvas.height = camImg.height;
+                        if (skelCanvas) {
+                            skelCanvas.width = camImg.width;
+                            skelCanvas.height = camImg.height;
+                        }
+                    }
+                    camCtx.drawImage(camImg, 0, 0);
+                };
+                camImg.onerror = () => { isCamLoading = false; };
+                camImg.src = 'data:image/jpeg;base64,' + base64;
+            }
+
+            const HAND_CONNECTIONS = [
+                [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8],
+                [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16],
+                [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]
+            ];
+
+            function drawSkeleton(landmarks) {
+                if (!skelCtx || !landmarks || landmarks.length < 21) {
+                    if (skelCtx) skelCtx.clearRect(0, 0, skelCanvas.width, skelCanvas.height);
+                    return;
+                }
+                const w = skelCanvas.width;
+                const h = skelCanvas.height;
+                skelCtx.clearRect(0, 0, w, h);
+
+                skelCtx.strokeStyle = '#00f0ff';
+                skelCtx.lineWidth = 2;
+                HAND_CONNECTIONS.forEach(([a, b]) => {
+                    skelCtx.beginPath();
+                    skelCtx.moveTo(landmarks[a][0] * w, landmarks[a][1] * h);
+                    skelCtx.lineTo(landmarks[b][0] * w, landmarks[b][1] * h);
+                    skelCtx.stroke();
+                });
+
+                landmarks.forEach((lm, i) => {
+                    const x = lm[0] * w, y = lm[1] * h;
+                    skelCtx.beginPath();
+                    skelCtx.arc(x, y, [4, 8, 12, 16, 20].includes(i) ? 4 : 2, 0, Math.PI * 2);
+                    skelCtx.fillStyle = [4, 8, 12, 16, 20].includes(i) ? '#ff6b00' : '#00f0ff';
+                    skelCtx.fill();
+                });
+            }
+
+            // Keyboard Shortcuts
+            window.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                    toggleVoiceMute();
+                } else if (e.key === 'Escape') {
+                    dismissAlert();
+                    const sc = document.getElementById('shortcuts-panel');
+                    if (sc) sc.classList.add('hidden');
+                    const settings = document.getElementById('settings-panel');
+                    if (settings) settings.classList.add('hidden');
+                    const hist = document.getElementById('history-sidebar');
+                    if (hist) hist.classList.remove('open');
+                } else if (e.key === '?' || e.key === '/') {
+                    e.preventDefault();
+                    const sc = document.getElementById('shortcuts-panel');
+                    if (sc) sc.classList.toggle('hidden');
+                }
+            });
+
+            // Initialize camera positioning and draggable handler
+            initCamPosition();
+            setupCamDraggable();
+
+            // Connect on page load
+            connectWebSocket();
+
+        })();
+    </script>
+</body>
+
+</html>

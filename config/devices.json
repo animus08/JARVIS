@@ -1,0 +1,36 @@
+{
+  "devices": [
+    {
+      "id": "phone_1",
+      "name": "Phone 1",
+      "type": "android",
+      "adb_serial": "192.168.29.169:38041",
+      "display_label": "Phone 1",
+      "icon": "📱"
+    },
+    {
+      "id": "phone_2",
+      "name": "Phone 2",
+      "type": "android",
+      "adb_serial": "192.168.29.67:44597",
+      "display_label": "Phone 2",
+      "icon": "📱"
+    },
+    {
+      "id": "phone_3",
+      "name": "Phone 3",
+      "type": "android",
+      "adb_serial": "192.168.1.103:5555",
+      "display_label": "Phone 3",
+      "icon": "📱"
+    },
+    {
+      "id": "laptop",
+      "name": "This PC",
+      "type": "pc",
+      "adb_serial": null,
+      "display_label": "Laptop",
+      "icon": "💻"
+    }
+  ]
+}

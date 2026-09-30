@@ -1,0 +1,59 @@
+# =============================================================================
+# JARVIS AI System - .gitignore
+# =============================================================================
+
+# --- Environment Secrets & API Keys (CRITICAL: NEVER COMMIT) ---
+.env
+.env.local
+.env.*.local
+*.env
+!*.env.example
+
+# --- Python Bytecode & Optimization Caches ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+*.pyo
+
+# --- Virtual Environments ---
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# --- Test Caches, Reports & Execution Logs ---
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+tests/full_test_report.txt
+tests/integration_report.txt
+tests/report.html
+
+# --- Local Databases & User Conversation History ---
+*.db
+*.sqlite
+*.sqlite3
+memory.db
+reminders.db
+
+# --- Runtime Media & Automation Artifacts ---
+screenshots/
+temp_audio/
+*.wav
+*.mp3
+
+# --- Playwright & Browser Binaries ---
+ms-playwright/
+.playwright/
+
+# --- IDE & System Files ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
