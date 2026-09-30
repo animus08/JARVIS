@@ -333,6 +333,34 @@ CRITICAL:
         elif "volume" in text:
             return {"intent": "volume_control", "target": "laptop", "action": "adjust", "app_name": None, "query": text, "response_text": "Adjusting volume!", "needs_followup": False, "followup_question": None}
 
+        elif "email" in text or "mail" in text or "draft" in text:
+            match_to = re.search(r'\bto\s+([a-zA-Z0-9_.\-]+(?:\s+[a-zA-Z]+)?)', command_text, re.IGNORECASE)
+            recipient = match_to.group(1).strip() if match_to else ""
+            match_re = re.search(r'\b(?:regarding|about|for)\s+(.+)', command_text, re.IGNORECASE)
+            query = match_re.group(1).strip() if match_re else command_text
+            return {
+                "intent": "send_email",
+                "target": "laptop",
+                "action": recipient,
+                "app_name": None,
+                "query": query,
+                "response_text": f"Drafting email for {recipient}!" if recipient else "Drafting your email!",
+                "needs_followup": False,
+                "followup_question": None
+            }
+
+        elif text in ("send", "send it", "yes send it", "send email", "confirm send", "send active"):
+            return {
+                "intent": "send_email",
+                "target": "laptop",
+                "action": "send",
+                "app_name": None,
+                "query": "send it",
+                "response_text": "Sending your email now!",
+                "needs_followup": False,
+                "followup_question": None
+            }
+
         return self._fallback_response(f"I heard: {command_text}")
 
     def _fallback_response(self, text: str) -> dict:

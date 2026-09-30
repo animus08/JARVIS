@@ -233,3 +233,44 @@ class TestSkillExecution:
                     f"{cls_name}.execute({intent}) dict missing 'success' or 'message'"
             except Exception as e:
                 pytest.fail(f"{cls_name}.execute({intent}) raised: {e}")
+
+
+class TestEmailSkillSpecific:
+    """Dedicated tests for EmailSkill Chrome profile detection, contact resolution, and send flow."""
+
+    @pytest.mark.asyncio
+    async def test_email_skill_resolves_contact_and_profile(self):
+        from skills.skill_email import EmailSkill
+
+        mock_pc = MagicMock()
+        mock_pc.compose_gmail.return_value = {"success": True, "message": "Drafted"}
+        mock_pc.send_active_gmail.return_value = {"success": True, "message": "Sent"}
+
+        mock_memory = MagicMock()
+        mock_memory.get_memory.return_value = None
+
+        providers = {
+            "pc": mock_pc,
+            "memory": mock_memory
+        }
+
+        skill = EmailSkill(context_providers=providers)
+
+        # 1. Test draft creation with 'college' and 'Poorvi'
+        context = {"raw_text": "Jarvis send an email to Poorvi from my college account regarding presentation"}
+        params = {"intent": "send_email", "action": "Poorvi", "query": "presentation"}
+
+        res = await skill.execute("send_email", params, context=context)
+        assert res["success"] is True
+        mock_pc.compose_gmail.assert_called_once()
+        args, kwargs = mock_pc.compose_gmail.call_args
+        assert kwargs["recipient"] == "poorvi0606@gmail.com"
+        assert kwargs["profile_name"] == "college"
+        assert "Presentation" in kwargs["subject"]
+
+        # 2. Test send confirmation
+        send_context = {"raw_text": "send it"}
+        res_send = await skill.execute("send_email", {}, context=send_context)
+        assert res_send["success"] is True
+        mock_pc.send_active_gmail.assert_called_once()
+

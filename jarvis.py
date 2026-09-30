@@ -185,7 +185,7 @@ async def main():
         except Exception as e:
             print(f"[AGENT] Agent Executor not available: {e}")
 
-    # f. CommandRouter (uses phone + pc + reminders + utilities + doc_helper + brain + agent)
+    # f. CommandRouter (uses phone + pc + reminders + utilities + doc_helper + brain + agent + memory)
     router = CommandRouter(
         phone_controller=phone,
         pc_controller=pc,
@@ -194,7 +194,8 @@ async def main():
         utilities_engine=utilities,
         doc_helper=doc_helper,
         brain=brain,
-        agent_executor=agent_executor
+        agent_executor=agent_executor,
+        memory_engine=memory
     )
 
     # Check for missed reminders from previous sessions

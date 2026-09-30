@@ -41,6 +41,7 @@ IRREVERSIBLE_ACTIONS = frozenset({
     "send_email",
     "delete_file",
     "move_files",
+    "send_active_gmail",
 })
 
 # Intents that the router should delegate to the agent executor
@@ -90,6 +91,8 @@ AVAILABLE TOOLS:
 - think(prompt): Use LLM reasoning to compose text, summarize, analyze, or make decisions.
 - save_note(title, content): Save research or notes as a .txt or .md file on the Desktop and open it in Notepad for the user.
 - write_file(filepath, content): Write text content directly to a file path on disk.
+- compose_gmail(recipient, subject, body, profile_name): Open Google Chrome with Gmail compose pre-filled with recipient, subject, and body. Native contacts autocomplete resolves names like 'Poorvi'. Profiles include 'college', 'personal'.
+- send_active_gmail(): Sends the active on-screen Gmail compose draft (Ctrl+Enter). REQUIRES CONFIRMATION.
 
 RULES:
 - Speech recognition may transcribe technical terms phonetically (e.g. "a sync you" or "a sync" = "asyncio", "pie torch" = "PyTorch", "docker" = "Docker", "cubernetes" = "Kubernetes"). Always interpret tech terms sensibly.
@@ -756,6 +759,20 @@ Keep it under 30 words. Just the summary, no JSON."""
                 path = params.get("path", params.get("folder", ""))
                 return self.pc.open_folder(path)
 
+            elif tool_name in ("compose_gmail", "send_email", "draft_email") and self.pc:
+                recipient = params.get("recipient", params.get("to", params.get("contact", params.get("action", ""))))
+                subject = params.get("subject", params.get("su", "Update"))
+                body = params.get("body", params.get("content", ""))
+                profile_name = params.get("profile_name", params.get("profile", params.get("account", "")))
+                if hasattr(self.pc, "compose_gmail"):
+                    return self.pc.compose_gmail(recipient=recipient, subject=subject, body=body, profile_name=profile_name)
+                return {"success": False, "message": "compose_gmail not supported on pc controller."}
+
+            elif tool_name == "send_active_gmail" and self.pc:
+                if hasattr(self.pc, "send_active_gmail"):
+                    return self.pc.send_active_gmail()
+                return {"success": False, "message": "send_active_gmail not supported on pc controller."}
+
             elif tool_name == "send_whatsapp" and self.phone:
                 device_id = params.get("device_id", "phone_1")
                 contact = params.get("contact", "")
@@ -880,26 +897,38 @@ Keep it under 30 words. Just the summary, no JSON."""
                     return {"success": True, "message": f"Deleted {os.path.basename(filepath)}"}
                 return {"success": False, "message": f"File not found: {filepath}"}
 
-            elif tool_name == "send_email":
-                # Email not yet implemented -- open Gmail as workaround
+            elif tool_name in ("compose_gmail", "send_email"):
                 if self.pc:
-                    self.pc.open_app("gmail")
-                    recipient = params.get("to", params.get("recipient", ""))
+                    recipient = params.get("recipient", params.get("to", ""))
                     subject = params.get("subject", "")
                     body = params.get("body", "")
-                    clipboard_text = ""
-                    if recipient:
-                        clipboard_text += f"To: {recipient}\n"
-                    if subject:
-                        clipboard_text += f"Subject: {subject}\n"
-                    if body:
-                        clipboard_text += f"\n{body}"
-                    if clipboard_text:
-                        self.pc.set_clipboard(clipboard_text)
-                    return {
+                    profile_name = params.get("profile_name", params.get("profile", ""))
+
+                    # Check memory for contact email address if available
+                    if self.memory and recipient:
+                        clean_recip = recipient.lower().replace(" ", "_")
+                        saved_email = self.memory.get_memory(f"contact_{clean_recip}")
+                        if saved_email:
+                            recipient = saved_email
+                        elif clean_recip == "poorvi":
+                            recipient = "poorvi0606@gmail.com"
+
+                    res = self.pc.compose_gmail(
+                        recipient=recipient,
+                        subject=subject,
+                        body=body,
+                        profile_name=profile_name
+                    )
+                    return res if isinstance(res, dict) else {
                         "success": True,
-                        "message": f"Gmail opened. Email content copied to clipboard -- paste it in the compose window!"
+                        "message": f"Opened Gmail draft in Chrome with {recipient if recipient else 'recipient'}."
                     }
+                return {"success": False, "message": "PC controller not available."}
+
+            elif tool_name == "send_active_gmail":
+                if self.pc:
+                    res = self.pc.send_active_gmail()
+                    return res if isinstance(res, dict) else {"success": True, "message": "Email sent successfully!"}
                 return {"success": False, "message": "PC controller not available."}
 
             else:

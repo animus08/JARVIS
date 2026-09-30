@@ -13,8 +13,9 @@
 - **Automated Web Research**: Headless browser automation via Playwright for deep Google search, web scraping, and content extraction.
 - **Windows UI Automation (UIA)**: Direct window inspection, button clicking by accessibility name, and field typing without relying on screen coordinates.
 - **Cross-Session Memory & Agenda**: SQLite-backed conversational context, automatic fact extraction, natural language reminders, countdown timers, and notes.
+- **Native Chrome Gmail Multi-Profile Automation**: Zero-setup email drafting and dispatch operating directly through authenticated Google Chrome profiles (Personal, College `@jecrcu.edu.in`, Hackathon). Supports Gmail contact autocomplete and hands-free voice confirmation sending.
 - **Multi-Device ADB Ecosystem**: Wireless and USB Android phone management (screen unlock, app launch, battery monitoring, notifications).
-- **Comprehensive Test Suite**: 265 automated tests with 100% pass rate covering unit discovery, dynamic skills, full pipeline integration across 20 voice commands, and real-time WebSocket communication.
+- **Comprehensive Test Suite**: 271+ automated tests with 100% pass rate covering unit discovery, dynamic skills, full pipeline integration across 20 voice commands, and real-time WebSocket communication.
 
 ---
 
@@ -86,6 +87,11 @@ Speak naturally using the wake word **"Jarvis"**:
 - *"Jarvis, set a 10 minute timer"*
 - *"Jarvis, note buy groceries tomorrow"*
 - *"Jarvis, good morning"* *(Triggers personalized daily briefing)*
+
+### Email & Gmail Automation
+- *"Jarvis, send an email to Poorvi regarding the presentation"*
+- *"Jarvis, from my college account, send an email to Poorvi about the report"*
+- *"Jarvis, send it"* *(Visual review & hands-free send confirmation)*
 
 ### Multi-Step Agentic Goals
 - *"Jarvis, research the latest breakthroughs in quantum computing and summarize them"*

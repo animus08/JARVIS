@@ -21,7 +21,8 @@ class CommandRouter:
         utilities_engine=None,
         doc_helper=None,
         brain=None,
-        agent_executor=None
+        agent_executor=None,
+        memory_engine=None
     ):
         self.phone = phone_controller
         self.pc = pc_controller
@@ -31,6 +32,7 @@ class CommandRouter:
         self.doc_helper = doc_helper
         self.brain = brain
         self.agent_executor = agent_executor
+        self.memory = memory_engine
 
         # Initialize SkillManager with system providers
         self.context_providers = {
@@ -40,7 +42,8 @@ class CommandRouter:
             "utilities": self.utilities,
             "doc_helper": self.doc_helper,
             "brain": self.brain,
-            "ws_manager": self.ws_manager
+            "ws_manager": self.ws_manager,
+            "memory": self.memory
         }
 
         self.skill_manager = SkillManager(context_providers=self.context_providers)

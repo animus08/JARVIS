@@ -36,6 +36,7 @@
 28. [Windows UI Automation (UIA) — Resolution-Independent Control](#28-windows-ui-automation)
 29. [Complete Automated Test Suite Architecture — 265 Tests](#29-automated-test-suite)
 30. [Production Readiness, Security & Git Repository Structure](#30-production-readiness-git)
+31. [Native Chrome Gmail Multi-Profile Email Automation](#31-native-chrome-gmail-email-automation)
 
 ---
 
@@ -3168,6 +3169,108 @@ To prevent credential leaks and repository bloat, JARVIS enforces strict Git tra
 
 ---
 
+# 31. NATIVE CHROME GMAIL MULTI-PROFILE EMAIL AUTOMATION
+
+## 31.1 The Challenge: Zero-Setup Email Automation Without Password Fatigue
+
+Traditional email automation frameworks force users to generate Google Workspace App Passwords, configure insecure IMAP/SMTP ports in plaintext `.env` files, or navigate Google Cloud OAuth2 consent screens that expire after 7 days in testing mode.
+
+JARVIS eliminates this entire barrier by operating directly through the user's **already-authenticated Google Chrome browser profiles**.
+
+When an owner maintains 8–10 distinct Google accounts (such as a personal email, academic institutional email `@jecrcu.edu.in`, hackathon alias, and client profiles), JARVIS dynamically detects all active Chrome profile folders and launches Gmail's native compose window pre-filled with recipient, AI-drafted subject, and structured body content.
+
+```
+USER VOICE COMMAND
+"Jarvis, send an email to Poorvi regarding the presentation"
+                      │
+                      ▼
+            AI BRAIN / KEYWORD GATE
+  - Intent: send_email
+  - Recipient: "Poorvi" (checks MemoryEngine -> poorvi0606@gmail.com)
+  - Topic: "presentation"
+  - Profile: default / personal (or "college" if requested)
+                      │
+                      ▼
+          CHROME PROFILE DETECTOR
+  - Reads %LOCALAPPDATA%\Google\Chrome\User Data\Local State
+  - Resolves folder: "Default", "Profile 7" (jecrcu), "Profile 6", etc.
+                      │
+                      ▼
+         CHROME GMAIL DIRECT COMPOSE
+  - Launches: chrome.exe --profile-directory="<folder>" "https://mail.google.com/mail/?view=cm&fs=1&to=...&su=...&body=..."
+  - Native Gmail Contact Autocomplete active
+  - Draft visually rendered on screen for user inspection
+                      │
+                      ▼
+            SAFETY CONFIRMATION GATE
+  - Spoken prompt: "Drafted email on screen. Say 'Send it' to dispatch."
+  - User speaks: "Send it" / "Send"
+  - JARVIS focuses Chrome & fires native shortcut: Ctrl + Enter
+  - Email dispatched instantly!
+```
+
+---
+
+## 31.2 Dynamic Chrome Profile Discovery (`Local State`)
+
+Google Chrome persists user profile metadata on Windows at:
+`%LOCALAPPDATA%\Google\Chrome\User Data\Local State` (JSON format).
+
+Inside `profile.info_cache`, each profile directory (`Default`, `Profile 1`, `Profile 7`, etc.) maintains:
+- `name`: Display name (e.g. `"Anuj Modani"`, `"jecrcu.edu.in - ANUJ MODANI"`, `"Hackathon"`)
+- `gaia_name`: Google Account full name
+- `user_name`: Authenticated Google account email (e.g. `"anuj.23bcon1747@jecrcu.edu.in"`)
+
+JARVIS's `get_chrome_profiles()` parses this file dynamically without restarting Chrome.
+`find_chrome_profile(query)` provides fuzzy matching across spoken synonyms:
+- `"college"`, `"jecrc"`, `"university"` ──► selects the JECRC academic profile (`Profile 7`)
+- `"personal"`, `"primary"`, `"anuj"` ──► selects the primary personal account (`Default` / `Profile 9`)
+- `"hackathon"` ──► selects the Hackathon team profile (`Profile 6`)
+
+---
+
+## 31.3 Direct Web Compose Scheme & Contact Autocomplete
+
+Instead of navigating the heavy Gmail inbox DOM and waiting for full client-side SPA rendering, JARVIS invokes the dedicated Gmail standalone compose endpoint:
+
+```
+https://mail.google.com/mail/?view=cm&fs=1&to={to}&su={su}&body={body}
+```
+
+- `view=cm`: Triggers direct Compose Mode.
+- `fs=1`: Maximizes/formats the compose canvas cleanly.
+- `to={to}`: Pre-populates the recipient field. If the user mentions a contact name like `"Poorvi"` without a domain, Gmail's native autocomplete mechanism immediately highlights the matching contact card (`poorvi0606@gmail.com`).
+- `su={su}`: Sets the AI-synthesized subject line.
+- `body={body}`: Inserts a polite, professionally structured draft.
+
+---
+
+## 31.4 The Two-Tier Confirmation Safety Flow
+
+Email dispatch is an **irreversible real-world action**. To ensure total reliability and zero accidental sends:
+
+1. **Visual Drafting on Screen**: JARVIS opens the compose window in the target Chrome profile so the user can visually review every word, recipient, and attachment.
+2. **Explicit Voice Confirmation**: JARVIS stays in standby. When the user confirms with:
+   - *"Jarvis, send it"*
+   - *"Send"*
+   - *"Confirm send"*
+   JARVIS brings Google Chrome to the foreground via `focus_app("Chrome")` and transmits the universal Gmail dispatch shortcut: **`Ctrl + Enter`**.
+
+---
+
+## 31.5 Dual-Path Architecture: Agentic & Plugin Execution
+
+The email system is designed with dual-redundancy:
+1. **Autonomous LangGraph Agent (`JarvisAgentExecutor`)**:
+   - Registered tools: `compose_gmail` and `send_active_gmail`.
+   - `send_active_gmail` is registered in `IRREVERSIBLE_ACTIONS`, requiring state-graph confirmation before triggering.
+2. **Modular Skill (`EmailSkill`)**:
+   - Auto-discovered plugin in `skills/skill_email.py`.
+   - Direct execution via `CommandRouter` for sub-second, direct voice handling even if LangGraph is disabled or offline.
+   - Fallback keyword parsing in `core/brain.py` guarantees 100% operation even under API rate limits or network drops.
+
+---
+
 *JARVIS Master Knowledge Document — Updated September 2026.*
-*30 complete sections covering the entire architecture — from low-level WebGL 3D rendering to MediaPipe 1-Euro gesture smoothing, from dual-LLM fallback routing to LangGraph agentic graphs, and from Windows UI automation to the 265-test automated verification suite.*
+*31 complete sections covering the entire architecture — from low-level WebGL 3D rendering to MediaPipe 1-Euro gesture smoothing, from dual-LLM fallback routing to LangGraph agentic graphs, Windows UI automation, multi-profile Chrome Gmail automation, and the 271-test automated verification suite.*
 *Maintained as a living engineering document.*

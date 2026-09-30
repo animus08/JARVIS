@@ -999,5 +999,141 @@ class PCController:
             print(f"[PC CONTROL] Image to base64 error: {e}")
             return None
 
+    # ──────────────────────────────────────────────
+    #  CHROME PROFILE & GMAIL COMPOSE AUTOMATION
+    # ──────────────────────────────────────────────
+
+    def get_chrome_profiles(self) -> dict:
+        """Reads Google Chrome's Local State to dynamically discover all configured profiles.
+        Returns a dict mapping folder name -> {name, gaia_name, email, folder}."""
+        import json
+        profiles = {}
+        local_app_data = os.environ.get("LOCALAPPDATA", "")
+        if not local_app_data:
+            return profiles
+
+        state_path = os.path.join(local_app_data, "Google", "Chrome", "User Data", "Local State")
+        if not os.path.isfile(state_path):
+            return profiles
+
+        try:
+            with open(state_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            cache = data.get("profile", {}).get("info_cache", {})
+            for folder, info in cache.items():
+                profiles[folder] = {
+                    "folder": folder,
+                    "name": info.get("name", ""),
+                    "gaia_name": info.get("gaia_name", ""),
+                    "email": info.get("user_name", "")
+                }
+        except Exception as e:
+            print(f"[PC CONTROL] Error reading Chrome Local State: {e}")
+
+        return profiles
+
+    def find_chrome_profile(self, query: str = "") -> dict:
+        """Finds the best matching Chrome profile by keyword (e.g. 'college', 'personal', 'hackathon').
+        Falls back to Default or the first personal profile."""
+        profiles = self.get_chrome_profiles()
+        if not profiles:
+            return {"folder": "Default", "name": "Default", "email": ""}
+
+        clean_q = (query or "").lower().strip()
+        if not clean_q:
+            # Default to personal profile or 'Default'
+            for folder, p in profiles.items():
+                if "anuj" in p["name"].lower() and "jecrc" not in p["name"].lower():
+                    return p
+            return profiles.get("Default", list(profiles.values())[0])
+
+        # Exact or partial match checks
+        for folder, p in profiles.items():
+            name = p["name"].lower()
+            gaia = p["gaia_name"].lower()
+            email = p["email"].lower()
+
+            if clean_q in name or clean_q in gaia or clean_q in email:
+                return p
+
+            # Domain check (e.g. 'college' or 'jecrc')
+            if clean_q in ("college", "jecrc", "university") and ("jecrc" in email or "jecrc" in name):
+                return p
+
+            # Personal check
+            if clean_q in ("personal", "primary") and ("jecrc" not in email and "anuj" in name):
+                return p
+
+        # Fallback to first profile
+        return profiles.get("Default", list(profiles.values())[0])
+
+    def compose_gmail(self, recipient: str = "", subject: str = "", body: str = "", profile_name: str = "") -> dict:
+        """Opens Google Chrome directly in the specified profile and pre-fills Gmail compose window."""
+        import urllib.parse
+        import shutil
+
+        profile = self.find_chrome_profile(profile_name)
+        folder = profile.get("folder", "Default")
+        display_name = profile.get("name") or profile.get("gaia_name") or folder
+
+        to_quoted = urllib.parse.quote(recipient or "")
+        su_quoted = urllib.parse.quote(subject or "")
+        body_quoted = urllib.parse.quote(body or "")
+
+        # Gmail Direct Web Compose URL
+        url = f"https://mail.google.com/mail/?view=cm&fs=1&to={to_quoted}&su={su_quoted}&body={body_quoted}"
+
+        # Find chrome.exe location on Windows
+        chrome_exe = None
+        for candidate in [
+            os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+            os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+            os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
+            shutil.which("chrome.exe"),
+            shutil.which("chrome")
+        ]:
+            if candidate and os.path.isfile(candidate):
+                chrome_exe = candidate
+                break
+
+        try:
+            if chrome_exe:
+                cmd = [chrome_exe, f'--profile-directory={folder}', url]
+                print(f"[PC CONTROL] Launching Chrome profile '{folder}' ({display_name}) with Gmail compose URL")
+                subprocess.Popen(cmd)
+            else:
+                # Fallback to default browser
+                import webbrowser
+                webbrowser.open(url)
+
+            recip_text = f" to {recipient}" if recipient else ""
+            return {
+                "success": True,
+                "message": f"Opened Gmail draft{recip_text} in Chrome ({display_name}).",
+                "recipient": recipient,
+                "subject": subject,
+                "profile": display_name,
+                "status": "drafted_on_screen"
+            }
+        except Exception as e:
+            print(f"[PC CONTROL] Failed to launch Gmail compose: {e}")
+            return {"success": False, "message": f"Failed to open Gmail: {e}"}
+
+    def send_active_gmail(self) -> dict:
+        """Brings Chrome to focus and triggers Ctrl+Enter to send the active Gmail compose draft."""
+        try:
+            # Focus Chrome if possible
+            self.focus_app("Chrome")
+            time.sleep(0.3)
+
+            # Gmail universal send shortcut: Ctrl + Enter
+            pyautogui.hotkey('ctrl', 'enter')
+            print("[PC CONTROL] Triggered Ctrl+Enter in Gmail compose")
+            return {"success": True, "message": "Email sent successfully!"}
+        except Exception as e:
+            print(f"[PC CONTROL] Send email error: {e}")
+            return {"success": False, "message": f"Failed to send email: {e}"}
+
+
 
 
