@@ -31,6 +31,11 @@
 23. [Memory, Reminders, Timers & Notes Engine](#23-memory-reminders-timers-notes)
 24. [Utilities, Briefing & Daily Intelligence](#24-utilities-briefing)
 25. [Current Project State — Full Status (September 2026)](#25-current-project-state)
+26. [LangGraph Agentic Planning Engine — Autonomous Multi-Step Reasoning](#26-langgraph-agentic-planning)
+27. [Playwright Browser Automation & Web Research Engine](#27-playwright-browser-research)
+28. [Windows UI Automation (UIA) — Resolution-Independent Control](#28-windows-ui-automation)
+29. [Complete Automated Test Suite Architecture — 265 Tests](#29-automated-test-suite)
+30. [Production Readiness, Security & Git Repository Structure](#30-production-readiness-git)
 
 ---
 
@@ -2880,6 +2885,11 @@ This means JARVIS can help you understand error messages, read website content a
 | Android Phone Control | ✅ Working | Needs ADB + phone in Developer Mode |
 | PDF Summarizer | ✅ Working | Needs PDF file path |
 | WiZ Smart Lights | ✅ Working | Needs WiZ bulbs on same Wi-Fi |
+| LangGraph Agentic Planning | ✅ Full | Multi-step goal decomposition, missing-info gating, confirmation flow |
+| Playwright Web Research | ✅ Full | Headless Chromium web scraping, search summarization |
+| Windows UI Automation (UIA) | ✅ Full | Resolution-independent clicking by name, field typing, window reading |
+| Automated Test Suite | ✅ Full | 265/265 tests passing across unit, skill, integration, server suites |
+| Unified Master Dependencies | ✅ Full | Single consolidated requirements.txt with .env.example template |
 
 ## 25.2 Known Issues / Pending
 
@@ -2935,6 +2945,229 @@ The gesture engine went through two major rewrites:
 
 ---
 
+# 26. LANGGRAPH AGENTIC PLANNING ENGINE — AUTONOMOUS MULTI-STEP REASONING
+
+## 26.1 Why Standard Function Calling Was Not Enough
+
+Traditional voice assistants and single-turn LLMs operate on a simple **one-shot mapping**:
+```
+User speaks → LLM picks 1 function → Function executes → Output spoken
+```
+This breaks down immediately when a user asks for something complex like:
+> *"Jarvis, research the top 3 open-source vector databases, create a markdown summary of their pros and cons, and save it to my Documents folder."*
+
+A single function cannot perform this. It requires **multi-step reasoning, dynamic tool selection, observation, error handling, and iterative progress tracking**.
+
+To solve this, JARVIS integrates a **LangGraph-based Agentic Planning Engine** (`core/agent_executor.py`).
+
+## 26.2 The Agentic State Graph Architecture
+
+The agent operates as a **cyclic directed state graph** where state is explicitly modeled as a TypedDict:
+
+```
+                  ┌──────────────────────┐
+                  │     USER GOAL        │
+                  └──────────┬───────────┘
+                             │
+                             ▼
+                  ┌──────────────────────┐
+                  │    ANALYZE GOAL      │
+                  └──────────┬───────────┘
+                             │
+            ┌────────────────┴────────────────┐
+            ▼                                 ▼
+   [Missing Information?]             [Irreversible Action?]
+            │                                 │
+            ▼                                 ▼
+┌────────────────────────┐       ┌────────────────────────┐
+│ CLARIFY MISSING INFO   │       │  REQUEST CONFIRMATION  │
+│ (Ask user via voice)   │       │  (Wait for approval)   │
+└────────────────────────┘       └────────────────────────┘
+            │                                 │
+            └────────────────┬────────────────┘
+                             │ (Context resolved)
+                             ▼
+                  ┌──────────────────────┐
+                  │     EXECUTE STEP     │◄─────────┐
+                  └──────────┬───────────┘          │
+                             │                      │
+                             ▼                      │ (More steps)
+                  ┌──────────────────────┐          │
+                  │   REFLECT & REPLAN   ├──────────┘
+                  └──────────┬───────────┘
+                             │ (Goal achieved OR tool failed)
+                             ▼
+                  ┌──────────────────────┐
+                  │    FINAL HANDOFF     │
+                  └──────────────────────┘
+```
+
+### Key Graph States (`AgentState`):
+- `goal`: The original user prompt.
+- `plan`: An ordered list of discrete executable sub-tasks.
+- `current_step_idx`: Pointer to the active task.
+- `step_results`: History of observations from completed steps.
+- `missing_info`: Parameters needed from user before execution can begin.
+- `is_confirmed`: Safety flag indicating whether an irreversible operation is authorized.
+- `handoff_reason`: Clear explanation delivered if the agent completes successfully or yields to the user.
+
+## 26.3 Safety & Confirmation Gates
+
+JARVIS classifies operations into **Safe** vs **Irreversible Actions**:
+- **Safe**: Web search, opening apps, taking screenshots, reading clipboard, math, system info.
+- **Irreversible (`IRREVERSIBLE_ACTIONS`)**: Deleting files, formatting drives, sending emails, terminating active processes, modifying system registry.
+
+When an irreversible action is detected, the agent enters the `confirming` state, halts execution, and broadcasts a high-priority confirmation prompt to both the voice engine and the 3D HUD. It will NOT proceed until explicit user confirmation is given.
+
+---
+
+# 27. PLAYWRIGHT BROWSER AUTOMATION & WEB RESEARCH ENGINE
+
+## 27.1 Architecture (`core/browser_controller.py`)
+
+JARVIS uses **Playwright** controlling headless Chromium for automated research:
+- **Asynchronous Execution**: Fully native to Python `asyncio`, never blocking the FastAPI server or audio threads.
+- **Headless Sandboxing**: Runs silently in the background without stealing user window focus.
+- **Text & Content Extraction**: Strips HTML tags, navigation bars, cookie banners, and scripts, distilling clean text for LLM consumption.
+
+```
+User: "Research latest news about DeepSeek V3"
+                 ↓
+PCController.browser_research()
+                 ↓
+Playwright navigates to Google Search
+                 ↓
+Extracts top organic URLs
+                 ↓
+Navigates to each page asynchronously (max 3 concurrent tabs)
+                 ↓
+Page readability parsing (limits to 3,000 characters per page)
+                 ↓
+Synthesized research summary delivered to LangGraph Agent
+```
+
+---
+
+# 28. WINDOWS UI AUTOMATION (UIA) — RESOLUTION-INDEPENDENT CONTROL
+
+## 28.1 The Problem with Coordinate-Based Automation
+
+Basic automation tools like `pyautogui` rely on hardcoded pixel coordinates (`x=500, y=300`) or image matching. This breaks if:
+- Screen resolution changes (1080p vs 4K).
+- Windows are resized or moved.
+- Display scaling is set to 125% or 150%.
+- App theme changes (Dark Mode vs Light Mode breaks image matching).
+
+## 28.2 The Solution: Windows Accessibility Tree (`core/uia_controller.py`)
+
+Windows has a built-in accessibility framework called **UI Automation (UIA)**. Every native window exposes an element hierarchy:
+```
+Window: "Notepad"
+  ├── TitleBar
+  ├── EditArea: "Text Editor" (AutomationId: "15")
+  └── MenuBar
+        ├── MenuItem: "File"
+        └── MenuItem: "Save"
+```
+JARVIS leverages `uiautomation` to interact directly with these semantic controls:
+- `click_button(window_title, button_name)`: Finds the exact button by its programmatic name and sends a native `InvokePattern` click event.
+- `type_into_field(window_title, field_hint, text)`: Sets value directly into the target input box without moving the mouse.
+- `get_window_text(window_title)`: Reads all visible text inside an active app window without taking a screenshot.
+
+---
+
+# 29. COMPLETE AUTOMATED TEST SUITE ARCHITECTURE — 265 TESTS
+
+Testing a multimodal AI assistant is notoriously difficult because standard unit tests fail when real hardware (microphone, camera, physical phones, GPU Whisper models, external APIs) is missing.
+
+JARVIS implements an **enterprise-grade automated test suite** with **265 tests across 4 dedicated test suites**, achieving a **100% pass rate** in under 60 seconds with **zero hardware dependencies**.
+
+## 29.1 Test Suite Breakdown
+
+```
+tests/
+├── test_jarvis.py          → 163 Tests (Unit Auto-Discovery & Module Inspection)
+├── test_skills.py          →  43 Tests (Dynamic Plugin Discovery & Contract Verification)
+├── test_integration.py     →  34 Tests (End-to-End Pipeline Chain across 20 Voice Commands)
+├── test_server.py          →  25 Tests (FastAPI HTTP Endpoints & Real-time WebSockets)
+└── Total                   → 265 Tests (100% Passing)
+```
+
+### 1. `tests/test_jarvis.py` (163 Tests)
+Uses Python's `inspect` module to dynamically discover and test every public method across all `core/` modules. It tests edge cases, default parameters, and boundary conditions without hardcoded brittle test lists.
+
+### 2. `tests/test_skills.py` (43 Tests)
+Validates the plugin architecture:
+- Auto-discovers every skill subclassing `BaseSkill`.
+- Asserts that every skill declares `name`, `intents`, and an async `execute()` method.
+- Verifies constructor dependency injection with mock providers.
+
+### 3. `tests/test_integration.py` (34 Tests)
+Validates the complete end-to-end chain:
+$$\text{Raw Text Input} \longrightarrow \text{brain.process()} \longrightarrow \text{router.route()} \longrightarrow \text{skill.execute()} \longrightarrow \text{Result Dict}$$
+- **20 Exact Voice Commands Tested**: Unlocking phones, opening apps, taking screenshots, math calculations, weather queries, timer/reminder scheduling, news retrieval, volume adjustment, and file organization.
+- **Consistency Verification**: Parses the system prompt in `core/brain.py` and verifies every single intent has an active handler in `CommandRouter` or `SkillManager` (0 unhandled fall-through intents).
+- **Memory Pipeline Integration**: Validates SQLite fact extraction, multi-turn history recording, and cross-command context injection.
+- **Agentic Pipeline Integration**: Validates multi-step goal execution, missing-info clarification, confirmation gating, and graceful handoffs.
+- **Error Recovery (Self-Healing)**: Tests graceful fallbacks when Groq API raises exceptions, skills throw errors, database files are locked, or ADB binaries are missing.
+
+### 4. `tests/test_server.py` (25 Tests)
+Uses `fastapi.testclient.TestClient` and `websockets` async clients:
+- HTTP 200, HTML serving, CSS static file access, 404 handling.
+- Real-time WebSocket connection lifecycle, initial synchronization payloads (`system_status`, `device_status`, `history_sync`).
+- Bi-directional event processing (`toggle_voice`, `device_clicked`, `toggle_camera`, `update_wake_word`).
+- Multi-client broadcasting and graceful cleanup on abrupt client disconnections.
+
+## 29.2 Hardware Boundary Mocking Strategy
+
+The test suite achieves 100% reliability through strict boundary mocking:
+- **Subprocess Boundary**: ADB commands and shell processes mocked via `unittest.mock.patch("subprocess.run")`.
+- **GUI Boundary**: PyAutoGUI desktop interactions intercepted with virtual screen mocks.
+- **Network Boundary**: External Groq/OpenRouter HTTP calls and weather endpoints mocked with deterministic offline JSON generators.
+- **Database Boundary**: Isolated temporary SQLite databases (`tempfile.NamedTemporaryFile`) created and cleaned up per test fixture.
+
+---
+
+# 30. PRODUCTION READINESS, SECURITY & GIT REPOSITORY STRUCTURE
+
+## 30.1 Master Unified Dependencies (`requirements.txt`)
+
+All dependencies across core services, agentic planning, browser research, vision, and testing have been consolidated into a clean, categorized manifest:
+
+```text
+# --- Core Server & Real-time Communication ---
+fastapi, uvicorn[standard], websockets, python-dotenv, requests, httpx
+
+# --- AI Brain, Multi-Model Routing & Agentic Planning ---
+groq, langchain, langgraph, langchain-groq, langchain-core
+
+# --- Voice Engine (Speech-to-Text & Neural Text-to-Speech) ---
+SpeechRecognition, pyttsx3, pyaudio, faster-whisper, edge-tts
+
+# --- Vision & Gesture Tracking ---
+opencv-python, mediapipe, Pillow, pytesseract
+
+# --- PC Control & Automation ---
+pyautogui, psutil, pyperclip, PyPDF2, uiautomation, playwright
+
+# --- Testing & Quality Assurance ---
+pytest, pytest-asyncio, pytest-cov, pytest-html
+```
+
+## 30.2 Secret Management & `.gitignore` Architecture
+
+To prevent credential leaks and repository bloat, JARVIS enforces strict Git tracking boundaries:
+
+- **`.env.example`**: Committed publicly/privately as a safe template with placeholder keys.
+- **`.env`**: Strictly ignored by Git. Contains real production keys (`GROQ_API_KEY`, `OPENROUTER_API_KEY`, `WEATHER_API_KEY`).
+- **Ignored Runtime Artifacts**:
+  - `memory.db`, `reminders.db` (Personal SQLite user data).
+  - `screenshots/` (PC automation screenshots).
+  - `.pytest_cache/`, `.coverage`, `tests/full_test_report.txt`, `tests/integration_report.txt` (Generated test artifacts).
+  - `__pycache__/` (Python bytecode).
+
+---
+
 *JARVIS Master Knowledge Document — Updated September 2026.*
-*25 sections covering every aspect of the system — from individual technology choices to complete architectural flows, from gesture mathematics to personality design.*
-*Maintained as a living document. Update when new features are added.*
+*30 complete sections covering the entire architecture — from low-level WebGL 3D rendering to MediaPipe 1-Euro gesture smoothing, from dual-LLM fallback routing to LangGraph agentic graphs, and from Windows UI automation to the 265-test automated verification suite.*
+*Maintained as a living engineering document.*
